@@ -1,6 +1,13 @@
 "use client";
 
-import { CheckCircle2, Copy, MessageCircle, RefreshCw, Unlink } from "lucide-react";
+import {
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  MessageCircle,
+  RefreshCw,
+  Unlink,
+} from "lucide-react";
 import React, { useEffect, useState } from "react";
 
 interface ProfileUser {
@@ -56,6 +63,12 @@ export default function ProfilePage() {
         setUser(data.user);
         setName(data.user.name);
         setTimezone(data.user.timezone || "UTC");
+        if (typeof data.botConfigured === "boolean") {
+          setBotConfigured(data.botConfigured);
+        }
+        if (data.botUsername) {
+          setBotUsername(data.botUsername);
+        }
       });
     return () => {
       active = false;
@@ -369,16 +382,31 @@ export default function ProfilePage() {
             </div>
 
             {user.telegramConnectCode && (
-              <div className="rounded-xl border border-border bg-canvas p-4 text-sm space-y-2">
-                <p className="text-ink-muted">
-                  Send the following command to{" "}
-                  {botUsername ? (
-                    <span className="font-semibold text-ink">@{botUsername}</span>
-                  ) : (
-                    "your Yope CRM Telegram bot"
+              <div className="rounded-xl border border-border bg-canvas p-4 text-sm space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-ink-muted">
+                    Click to open{" "}
+                    {botUsername ? (
+                      <span className="font-semibold text-ink">@{botUsername}</span>
+                    ) : (
+                      "your Yope CRM Telegram bot"
+                    )}{" "}
+                    or send this command manually:
+                  </p>
+                  {botUsername && (
+                    <a
+                      href={`https://t.me/${botUsername}?start=${encodeURIComponent(
+                        user.telegramConnectCode
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-brand-ink hover:bg-brand-hover"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                      Connect in Telegram
+                    </a>
                   )}
-                  :
-                </p>
+                </div>
                 <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2 font-mono text-sm font-semibold text-brand">
                   <span>/start {user.telegramConnectCode}</span>
                   <button

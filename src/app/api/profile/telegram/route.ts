@@ -26,7 +26,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         user: serializeUser(user),
         botConfigured: isTelegramConfigured(),
-        botUsername: process.env.TELEGRAM_BOT_USERNAME || null,
+        botUsername:
+          process.env.TELEGRAM_BOT_USERNAME?.trim().replace(/^@/, "") || null,
       });
     }
 

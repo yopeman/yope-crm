@@ -7,6 +7,7 @@ import {
   zodErrorResponse,
 } from "@/lib/http-helpers";
 import { handleApiError } from "@/lib/permissions";
+import { isTelegramConfigured } from "@/lib/telegram";
 
 const updateProfileSchema = z.object({
   name: z.string().trim().min(2).max(100).optional(),
@@ -18,7 +19,13 @@ const updateProfileSchema = z.object({
 export async function GET() {
   try {
     const user = await requireAuthUser();
-    return NextResponse.json({ user: serializeUser(user) });
+    const botUsername =
+      process.env.TELEGRAM_BOT_USERNAME?.trim().replace(/^@/, "") || null;
+    return NextResponse.json({
+      user: serializeUser(user),
+      botConfigured: isTelegramConfigured(),
+      botUsername,
+    });
   } catch (err) {
     return handleApiError(err);
   }
