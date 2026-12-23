@@ -1,0 +1,176 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-surface-muted: var(--bg-surface-muted);
+  --color-ink: var(--text-primary);
+  --color-ink-muted: var(--text-muted);
+  --color-brand: var(--brand-primary);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-ink: var(--brand-ink);
+  --color-border: var(--border-color);
+  --color-danger: var(--danger-color);
+  --color-success: var(--success-color);
+  --color-warning: var(--warning-color);
+}
+
+/* Default / Light theme anchored to brand swatch (#ea580c & #fff7ed) */
+:root {
+  color-scheme: light dark;
+  --bg-canvas: #fff7ed;
+  --bg-surface: #ffffff;
+  --bg-surface-muted: #ffedd5;
+  --text-primary: #1c1917;
+  --text-muted: #57534e;
+  --brand-primary: #ea580c;
+  --brand-hover: #c2410c;
+  --brand-soft: #ffedd5;
+  --brand-ink: #ffffff;
+  --border-color: #fed7aa;
+  --danger-color: #dc2626;
+  --success-color: #16a34a;
+  --warning-color: #d97706;
+  accent-color: var(--brand-primary);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-theme="dark"]):not([data-theme="night"]),
+  :root[data-theme="system"] {
+    color-scheme: dark;
+    --bg-canvas: #18181b;
+    --bg-surface: #27272a;
+    --bg-surface-muted: #3f3f46;
+    --text-primary: #fafaf9;
+    --text-muted: #a1a1aa;
+    --brand-primary: #f97316;
+    --brand-hover: #ea580c;
+    --brand-soft: rgba(234, 88, 12, 0.18);
+    --brand-ink: #18181b;
+    --border-color: #3f3f46;
+    --danger-color: #f87171;
+    --success-color: #4ade80;
+    --warning-color: #fbbf24;
+  }
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg-canvas: #fff7ed;
+  --bg-surface: #ffffff;
+  --bg-surface-muted: #ffedd5;
+  --text-primary: #1c1917;
+  --text-muted: #57534e;
+  --brand-primary: #ea580c;
+  --brand-hover: #c2410c;
+  --brand-soft: #ffedd5;
+  --brand-ink: #ffffff;
+  --border-color: #fed7aa;
+  --danger-color: #dc2626;
+  --success-color: #16a34a;
+  --warning-color: #d97706;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-canvas: #18181b;
+  --bg-surface: #27272a;
+  --bg-surface-muted: #3f3f46;
+  --text-primary: #fafaf9;
+  --text-muted: #a1a1aa;
+  --brand-primary: #f97316;
+  --brand-hover: #ea580c;
+  --brand-soft: rgba(234, 88, 12, 0.18);
+  --brand-ink: #18181b;
+  --border-color: #3f3f46;
+  --danger-color: #f87171;
+  --success-color: #4ade80;
+  --warning-color: #fbbf24;
+}
+
+:root[data-theme="night"] {
+  color-scheme: dark;
+  --bg-canvas: #050811;
+  --bg-surface: #0c1222;
+  --bg-surface-muted: #162038;
+  --text-primary: #e2e8f0;
+  --text-muted: #94a3b8;
+  --brand-primary: #fb923c;
+  --brand-hover: #f97316;
+  --brand-soft: rgba(251, 146, 60, 0.16);
+  --brand-ink: #050811;
+  --border-color: #1e293b;
+  --danger-color: #f87171;
+  --success-color: #4ade80;
+  --warning-color: #fbbf24;
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  min-height: 100%;
+}
+
+/* Native dialog scroll containment per Modern Web Guidance */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(2px);
+}
+
+/* Accessible single-row tablist scrolling */
+.tabs-scroll {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: inline proximity;
+  scrollbar-width: thin;
+}
+
+.tabs-scroll > * {
+  flex: none;
+  scroll-snap-align: start;
+}
+
+/* Responsive container-based table fallback */
+.table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  container-type: inline-size;
+}
+
+@container (width < 680px) {
+  .responsive-table,
+  .responsive-table thead,
+  .responsive-table tbody,
+  .responsive-table tr,
+  .responsive-table th,
+  .responsive-table td {
+    display: block;
+  }
+
+  .responsive-table thead {
+    display: none;
+  }
+
+  .responsive-table tbody tr {
+    margin-block-end: 0.875rem;
+    border: 1px solid var(--border-color);
+    border-radius: 0.75rem;
+    padding: 0.75rem;
+    background-color: var(--bg-surface);
+  }
+
+  .responsive-table tbody td[data-label]::before {
+    content: attr(data-label) ": ";
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-inline-end: 0.25rem;
+  }
+}
