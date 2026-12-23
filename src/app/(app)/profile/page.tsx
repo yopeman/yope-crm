@@ -8,7 +8,7 @@ import {
   RefreshCw,
   Unlink,
 } from "lucide-react";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 interface ProfileUser {
   id: string;
@@ -53,6 +53,72 @@ export default function ProfilePage() {
   const [botConfigured, setBotConfigured] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
   const [tgLoading, setTgLoading] = useState(false);
+  const autoCheckingRef = useRef(false);
+
+  const connectCode = user?.telegramConnectCode ?? null;
+  const connectExpiresAt = user?.telegramConnectCodeExpiresAt ?? null;
+  const isTgConnected = Boolean(user?.telegramConnected);
+
+  useEffect(() => {
+    if (isTgConnected || !connectCode || botConfigured === false) {
+      return;
+    }
+
+    let cancelled = false;
+
+    const verifyQuietly = async () => {
+      if (cancelled || autoCheckingRef.current) return;
+      if (
+        connectExpiresAt &&
+        new Date(connectExpiresAt).getTime() <= Date.now()
+      ) {
+        return;
+      }
+
+      autoCheckingRef.current = true;
+      try {
+        const res = await fetch("/api/profile/telegram", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "check_connection" }),
+        });
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (cancelled) return;
+        if (data.connected && data.user) {
+          setUser(data.user);
+          setTgMsg("Telegram connected successfully!");
+        }
+      } catch {
+        // Ignore transient network errors during background polling
+      } finally {
+        autoCheckingRef.current = false;
+      }
+    };
+
+    const onFocusOrVisible = () => {
+      if (
+        document.visibilityState === undefined ||
+        document.visibilityState === "visible"
+      ) {
+        void verifyQuietly();
+      }
+    };
+
+    const intervalId = window.setInterval(() => {
+      void verifyQuietly();
+    }, 3000);
+
+    window.addEventListener("focus", onFocusOrVisible);
+    document.addEventListener("visibilitychange", onFocusOrVisible);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", onFocusOrVisible);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
+    };
+  }, [isTgConnected, connectCode, connectExpiresAt, botConfigured]);
 
   useEffect(() => {
     let active = true;
@@ -422,6 +488,12 @@ export default function ProfilePage() {
                     Copy
                   </button>
                 </div>
+                {botConfigured !== false && (
+                  <p className="flex items-center gap-2 text-xs text-ink-muted">
+                    <RefreshCw className="h-3.5 w-3.5 animate-spin text-brand" aria-hidden="true" />
+                    Checking automatically for your Telegram confirmation…
+                  </p>
+                )}
                 {botConfigured === false && (
                   <p className="text-xs text-warning">
                     Note: TELEGRAM_BOT_TOKEN is not set in server environment variables yet; in-app notifications will still work.

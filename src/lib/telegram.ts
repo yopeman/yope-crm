@@ -89,9 +89,16 @@ export async function pollTelegramUpdatesForCode(code: string) {
 
   try {
     const res = await fetch(
-      `https://api.telegram.org/bot${token}/getUpdates?limit=50`
+      `https://api.telegram.org/bot${token}/getUpdates?limit=100`
     );
     if (!res.ok) {
+      if (res.status === 409) {
+        return {
+          ok: false as const,
+          error:
+            "A Telegram webhook is currently active on this bot, so polling is disabled until the webhook handles updates or is removed.",
+        };
+      }
       return { ok: false as const, error: `Telegram API returned ${res.status}` };
     }
 
