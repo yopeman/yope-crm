@@ -1,45 +1,77 @@
-# Pages
+# Pages & Routes
 
-## Landing page
+All application routes follow Next.js App Router lowercase kebab-case conventions.
 
-this for an uthenticated users. it show about project from client sidel and it magnify the benefetis and whow to use it. no thecnical/coding language/term at all.
+## `/` — Landing Page
 
-## Registartion page
+- For unauthenticated visitors: explains what Yope CRM does, highlights benefits, and shows how to use it from a client/business perspective without technical or coding jargon.
+- Authenticated users visiting `/` see a direct "Go to Dashboard" CTA or redirect to `/dashboard`.
 
-to register
+## `/register` — Registration Page
 
-## Login page
+- Create a new user account.
+- Preserves `?invitation_token=<token>` (or `callbackUrl`) so users signing up from an invite link are redirected straight back to accept the invitation.
 
-to login
+## `/login` — Login Page
 
-## Profile page
+- Sign in with email and password.
+- Preserves `?invitation_token=<token>` (or `callbackUrl`) across login.
 
-to update profile information, password and to connect/disconnect with telegram for notifiaction
+## `/forgot-password` & `/reset-password` — Password Recovery
 
-## Dashboard
+- Request a password reset link and set a new password.
 
-this for authenticated users. it show current loggined user projects, invited projects, client (whose are in his project or invited project) and followup logs (whose are in his project or invited project).
+## `/profile` — Profile Page
 
-## Project page
+- Update profile details (name, timezone) and change password.
+- Generate a temporary Telegram connect code, view connection status, and connect/disconnect Telegram notifications.
 
-create new project, list projects, list invited projects, share/invite the project via generate link or direct
+## `/dashboard` — Dashboard
 
-## Project/prject-id/clients
+- For authenticated users.
+- Summarizes owned projects and invited projects (`ProjectMembers`), clients across accessible projects (highlighting overdue, due today, and upcoming follow-ups), and recent follow-up logs.
 
-create new client, list client (name, stage, last contact date, next action (few chars), next followup date - those are must be included), list stages as tabs to filter, search, date filter, sort (name, stage order, created at, updated at - ASC, DESC), overdue, due today, next 7 day filter, ...
+## `/projects` — Projects Page
 
-## Project/prject-id/clients/client-id/folloup-logs
+- Create a new project.
+- List owned projects and invited projects.
+- Quick-share/invite collaborators to a project via generated link or direct email.
 
-followup histories
+## `/projects/[projectId]/settings` — Project Settings Page
 
-## Invitation page
+- Requires `project.edit` (or `project.delete` for deletion/archiving).
+- Edit project name, description, and archive/delete status.
+- Configure `funnel` stages (label, description, color, order, `isFinal`).
+- Configure `clientInformationSchema` custom fields (`key`, `label`, `type`, validation, `options`, `order`, `showInList`).
+- Manage `ProjectMembers` (update granular `view` / `edit` / `delete` permissions or remove members) and revoke pending invitations.
 
-for create and accept invaitation
+## `/projects/[projectId]/clients` — Project Clients Page
 
-## Invitation/accept?invitation_token=\<token here\>
+- Create new client (gated by `client.edit`).
+- View/edit client details & custom `information` fields (modal/drawer), or delete client (gated by `client.delete`).
+- Client list must include: `name`, current `stage`, `lastContactDate`, `nextStep` (truncated preview), and `nextFollowUpDate`.
+- Filter by `funnel` stage tabs, text search, and date range.
+- Quick filters: `overdue` (excluding `isFinal` stages by default), `due today`, and `next 7 days`.
+- Sort (`ASC` / `DESC`) by `name`, `stage` order, `createdAt`, and `updatedAt`.
 
-for accepting invitation via link
+## `/projects/[projectId]/clients/[clientId]/followup-logs` — Client Follow-up Logs Page
 
-## Notification page
+- Displays the client summary header (stage, next follow-up date, custom `information` fields).
+- Lists chronological follow-up history (`FollowUpLogs`).
+- Log a new follow-up or edit/delete existing logs (gated by `followupLog.view` / `edit` / `delete` permissions).
 
-filter, see notifications and make as read(s)
+## `/invitations` — Invitations Page
+
+- Create new invitations (via direct email or shareable link with granular `project` / `client` / `followupLog` permissions).
+- List sent invitations (with revoke/copy-link actions) and received pending invitations (accept/decline).
+
+## `/invitations/accept?invitation_token=<token>` — Accept Invitation Page
+
+- Accept an invitation via token link.
+- If unauthenticated, redirects to `/login` or `/register` while preserving `invitation_token`.
+- Gracefully handles expired, revoked, already-accepted, or email-mismatched invitations.
+
+## `/notifications` — Notifications Page
+
+- Filter notifications (all / unread / type).
+- View notifications, navigate via `targetLink`, and mark individual or all notifications as read.
