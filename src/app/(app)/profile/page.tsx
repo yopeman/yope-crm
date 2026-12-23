@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Check,
   CheckCircle2,
   Copy,
   ExternalLink,
@@ -53,7 +54,32 @@ export default function ProfilePage() {
   const [botConfigured, setBotConfigured] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
   const [tgLoading, setTgLoading] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
   const autoCheckingRef = useRef(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyCommand = async (code: string) => {
+    try {
+      await navigator.clipboard?.writeText(`/start ${code}`);
+      setCopiedCode(true);
+      if (copyTimerRef.current) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedCode(false);
+      }, 2500);
+    } catch {
+      setErrorMsg("Unable to copy to clipboard.");
+    }
+  };
 
   const connectCode = user?.telegramConnectCode ?? null;
   const connectExpiresAt = user?.telegramConnectCodeExpiresAt ?? null;
@@ -477,15 +503,24 @@ export default function ProfilePage() {
                   <span>/start {user.telegramConnectCode}</span>
                   <button
                     type="button"
-                    onClick={() =>
-                      navigator.clipboard?.writeText(
-                        `/start ${user.telegramConnectCode}`
-                      )
-                    }
-                    className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-sans text-ink-muted hover:bg-surface-muted hover:text-ink cursor-pointer"
+                    onClick={() => handleCopyCommand(user.telegramConnectCode!)}
+                    className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-sans font-medium transition-colors cursor-pointer ${
+                      copiedCode
+                        ? "bg-success/15 text-success"
+                        : "text-ink-muted hover:bg-surface-muted hover:text-ink"
+                    }`}
                   >
-                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                    Copy
+                    {copiedCode ? (
+                      <>
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                        Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                        Copy
+                      </>
+                    )}
                   </button>
                 </div>
                 {botConfigured !== false && (
