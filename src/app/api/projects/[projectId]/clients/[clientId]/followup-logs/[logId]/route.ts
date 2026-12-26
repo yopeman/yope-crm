@@ -92,6 +92,27 @@ export async function PATCH(
         : null;
     }
 
+    const effectiveStage = project.funnel.find(
+      (s) => s._id.toString() === log.stageId.toString()
+    );
+    if (effectiveStage?.isFinal) {
+      log.whatsNext = "";
+      log.nextFollowUpDate = null;
+    } else {
+      if (!log.whatsNext?.trim()) {
+        return NextResponse.json(
+          { error: "What's Next? is required when stage is not final" },
+          { status: 400 }
+        );
+      }
+      if (!log.nextFollowUpDate || Number.isNaN(log.nextFollowUpDate.getTime())) {
+        return NextResponse.json(
+          { error: "Next Follow-up Date is required when stage is not final" },
+          { status: 400 }
+        );
+      }
+    }
+
     await log.save();
     await syncClientFromFollowUpLogs(clientId);
 

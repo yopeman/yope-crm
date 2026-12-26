@@ -165,6 +165,28 @@ export async function POST(
       );
     }
 
+    const whatsNext = targetStage.isFinal ? "" : (parsed.data.whatsNext || "").trim();
+    const nextFollowUpDate = targetStage.isFinal
+      ? null
+      : parsed.data.nextFollowUpDate
+      ? new Date(parsed.data.nextFollowUpDate)
+      : null;
+
+    if (!targetStage.isFinal) {
+      if (!whatsNext) {
+        return NextResponse.json(
+          { error: "What's Next? is required when stage is not final" },
+          { status: 400 }
+        );
+      }
+      if (!nextFollowUpDate || Number.isNaN(nextFollowUpDate.getTime())) {
+        return NextResponse.json(
+          { error: "Next Follow-up Date is required when stage is not final" },
+          { status: 400 }
+        );
+      }
+    }
+
     const log = await FollowUpLog.create({
       project: project._id,
       client: client._id,
@@ -173,10 +195,8 @@ export async function POST(
       stageId: targetStage._id,
       whatsPlan: parsed.data.whatsPlan || "",
       whatHappened: parsed.data.whatHappened,
-      whatsNext: parsed.data.whatsNext || "",
-      nextFollowUpDate: parsed.data.nextFollowUpDate
-        ? new Date(parsed.data.nextFollowUpDate)
-        : null,
+      whatsNext,
+      nextFollowUpDate,
       loggedBy: user._id,
     });
 

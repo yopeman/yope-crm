@@ -30,6 +30,17 @@ interface StageItem {
   isFinal: boolean;
 }
 
+interface FieldDraft extends IClientFieldSchema {
+  optionsText?: string;
+}
+
+function withOptionsText(fields: IClientFieldSchema[]): FieldDraft[] {
+  return fields.map((f) => ({
+    ...f,
+    optionsText: (f.options ?? []).join(", "),
+  }));
+}
+
 interface MemberItem {
   id: string;
   userId: string;
@@ -56,7 +67,7 @@ export default function ProjectSettingsPage() {
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState<"active" | "archived">("active");
   const [funnel, setFunnel] = useState<StageItem[]>([]);
-  const [schemaFields, setSchemaFields] = useState<IClientFieldSchema[]>([]);
+  const [schemaFields, setSchemaFields] = useState<FieldDraft[]>([]);
   const [members, setMembers] = useState<MemberItem[]>([]);
   const [pendingInvites, setPendingInvites] = useState<PendingInvite[]>([]);
   const [permissions, setPermissions] = useState<IProjectPermissions | null>(null);
@@ -81,7 +92,7 @@ export default function ProjectSettingsPage() {
         setDescription(p.description || "");
         setStatus(p.status);
         setFunnel(p.funnel || []);
-        setSchemaFields(p.clientInformationSchema || []);
+        setSchemaFields(withOptionsText(p.clientInformationSchema || []));
         setPermissions(p.permissions);
         setMembers(data.members || []);
         setPendingInvites(data.pendingInvitations || []);
@@ -105,10 +116,22 @@ export default function ProjectSettingsPage() {
         ...s,
         order: idx + 1,
       }));
-      const normalizedFields = schemaFields.map((f, idx) => ({
-        ...f,
-        order: idx,
-      }));
+      const normalizedFields = schemaFields.map((f, idx) => {
+        const rawOptions =
+          f.optionsText !== undefined
+            ? f.optionsText
+                .split(",")
+                .map((o) => o.trim())
+                .filter(Boolean)
+            : f.options ?? [];
+        const { optionsText: _ignored, ...rest } = f;
+        void _ignored;
+        return {
+          ...rest,
+          options: rawOptions,
+          order: idx,
+        };
+      });
       const res = await fetch(`/api/projects/${projectId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -125,7 +148,7 @@ export default function ProjectSettingsPage() {
         setErr(data.error || "Failed to save settings");
       } else {
         setFunnel(data.project.funnel);
-        setSchemaFields(data.project.clientInformationSchema);
+        setSchemaFields(withOptionsText(data.project.clientInformationSchema));
         setMsg("Project settings saved.");
       }
     } finally {
@@ -164,6 +187,7 @@ export default function ProjectSettingsPage() {
         type: "string",
         isRequired: false,
         options: [],
+        optionsText: "",
         order: prev.length,
         showInList: false,
       },
@@ -595,22 +619,24 @@ export default function ProjectSettingsPage() {
                       <input
                         type="text"
                         disabled={!canEdit}
-                        value={(field.options ?? []).join(", ")}
-                        onChange={(e) =>
+                        value={field.optionsText ?? (field.options ?? []).join(", ")}
+                        onChange={(e) => {
+                          const raw = e.target.value;
                           setSchemaFields((prev) =>
                             prev.map((f, i) =>
                               i === idx
                                 ? {
                                     ...f,
-                                    options: e.target.value
+                                    optionsText: raw,
+                                    options: raw
                                       .split(",")
                                       .map((o) => o.trim())
                                       .filter(Boolean),
                                   }
                                 : f
                             )
-                          )
-                        }
+                          );
+                        }}
                         placeholder="Option A, Option B, Option C"
                         className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-sm text-ink"
                       />

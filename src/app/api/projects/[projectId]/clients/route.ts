@@ -209,7 +209,7 @@ export async function POST(
       );
     }
 
-    let stageId = sortedStages[0]._id;
+    let selectedStage = sortedStages[0];
     if (parsed.data.currentStageId) {
       const matched = sortedStages.find(
         (s) => s._id.toString() === parsed.data.currentStageId
@@ -220,7 +220,31 @@ export async function POST(
           { status: 400 }
         );
       }
-      stageId = matched._id;
+      selectedStage = matched;
+    }
+
+    const nextStep = selectedStage.isFinal
+      ? null
+      : (parsed.data.nextStep ?? "").trim() || null;
+    const nextFollowUpDate = selectedStage.isFinal
+      ? null
+      : parsed.data.nextFollowUpDate
+      ? new Date(parsed.data.nextFollowUpDate)
+      : null;
+
+    if (!selectedStage.isFinal) {
+      if (!nextStep) {
+        return NextResponse.json(
+          { error: "Next Step is required when stage is not final" },
+          { status: 400 }
+        );
+      }
+      if (!nextFollowUpDate || Number.isNaN(nextFollowUpDate.getTime())) {
+        return NextResponse.json(
+          { error: "Next Follow-up Date is required when stage is not final" },
+          { status: 400 }
+        );
+      }
     }
 
     const { data: normalizedInfo, errors } = validateAndNormalizeClientInfo(
@@ -240,14 +264,12 @@ export async function POST(
       project: new mongoose.Types.ObjectId(projectId),
       name: parsed.data.name,
       information: normalizedInfo,
-      currentStageId: stageId,
+      currentStageId: selectedStage._id,
       lastContactDate: parsed.data.lastContactDate
         ? new Date(parsed.data.lastContactDate)
         : null,
-      nextStep: parsed.data.nextStep ?? null,
-      nextFollowUpDate: parsed.data.nextFollowUpDate
-        ? new Date(parsed.data.nextFollowUpDate)
-        : null,
+      nextStep,
+      nextFollowUpDate,
       createdBy: user._id,
     });
 

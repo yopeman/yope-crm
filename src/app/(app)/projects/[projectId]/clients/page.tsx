@@ -153,10 +153,29 @@ export default function ProjectClientsPage() {
     setModalOpen(true);
   };
 
+  const selectedClientStage = project?.funnel.find(
+    (s) => s.id === formStageId
+  );
+  const isClientStageFinal = Boolean(selectedClientStage?.isFinal);
+
   const handleSaveClient = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError("");
     setFieldErrors({});
+
+    if (!isClientStageFinal) {
+      if (!formNextStep.trim()) {
+        setFormError("Next Step is required when the stage is not final.");
+        return;
+      }
+      if (!formNextDate) {
+        setFormError(
+          "Next Follow-up Date is required when the stage is not final."
+        );
+        return;
+      }
+    }
+
     setSaving(true);
 
     try {
@@ -171,8 +190,8 @@ export default function ProjectClientsPage() {
         body: JSON.stringify({
           name: formName,
           currentStageId: formStageId,
-          nextStep: formNextStep || null,
-          nextFollowUpDate: formNextDate || null,
+          nextStep: isClientStageFinal ? null : formNextStep.trim() || null,
+          nextFollowUpDate: isClientStageFinal ? null : formNextDate || null,
           information: formInfo,
         }),
       });
@@ -596,34 +615,38 @@ export default function ProjectClientsPage() {
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label htmlFor="c-next-step" className="block text-sm font-medium text-ink">
-                Next Step
-              </label>
-              <input
-                id="c-next-step"
-                type="text"
-                value={formNextStep}
-                onChange={(e) => setFormNextStep(e.target.value)}
-                placeholder="e.g. Send revised proposal"
-                className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none"
-              />
-            </div>
+          {!isClientStageFinal && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label htmlFor="c-next-step" className="block text-sm font-medium text-ink">
+                  Next Step <span className="text-danger">*</span>
+                </label>
+                <input
+                  id="c-next-step"
+                  type="text"
+                  required
+                  value={formNextStep}
+                  onChange={(e) => setFormNextStep(e.target.value)}
+                  placeholder="e.g. Send revised proposal"
+                  className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none"
+                />
+              </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="c-next-date" className="block text-sm font-medium text-ink">
-                Next Follow-up Date
-              </label>
-              <input
-                id="c-next-date"
-                type="date"
-                value={formNextDate}
-                onChange={(e) => setFormNextDate(e.target.value)}
-                className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none"
-              />
+              <div className="space-y-1.5">
+                <label htmlFor="c-next-date" className="block text-sm font-medium text-ink">
+                  Next Follow-up Date <span className="text-danger">*</span>
+                </label>
+                <input
+                  id="c-next-date"
+                  type="date"
+                  required
+                  value={formNextDate}
+                  onChange={(e) => setFormNextDate(e.target.value)}
+                  className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none"
+                />
+              </div>
             </div>
-          </div>
+          )}
 
           {project && project.clientInformationSchema.length > 0 && (
             <div className="border-t border-border pt-4 space-y-3">

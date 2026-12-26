@@ -139,9 +139,24 @@ export default function ClientFollowUpLogsPage() {
     setModalOpen(true);
   };
 
+  const selectedStage = funnel.find((s) => s.id === stageId);
+  const isSelectedStageFinal = Boolean(selectedStage?.isFinal);
+
   const handleSaveLog = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormErr("");
+
+    if (!isSelectedStageFinal) {
+      if (!whatsNext.trim()) {
+        setFormErr("What's Next? is required when the stage is not final.");
+        return;
+      }
+      if (!nextFollowUpDate) {
+        setFormErr("Next Follow-up Date is required when the stage is not final.");
+        return;
+      }
+    }
+
     setSaving(true);
 
     try {
@@ -158,8 +173,8 @@ export default function ClientFollowUpLogsPage() {
           stageId,
           whatsPlan,
           whatHappened,
-          whatsNext,
-          nextFollowUpDate: nextFollowUpDate || null,
+          whatsNext: isSelectedStageFinal ? "" : whatsNext.trim(),
+          nextFollowUpDate: isSelectedStageFinal ? null : nextFollowUpDate || null,
         }),
       });
       const data = await res.json();
@@ -467,34 +482,38 @@ export default function ClientFollowUpLogsPage() {
             />
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label htmlFor="l-next" className="block text-sm font-medium text-ink">
-                What&apos;s Next?
-              </label>
-              <input
-                id="l-next"
-                type="text"
-                value={whatsNext}
-                onChange={(e) => setWhatsNext(e.target.value)}
-                placeholder="Next action step..."
-                className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink"
-              />
-            </div>
+          {!isSelectedStageFinal && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label htmlFor="l-next" className="block text-sm font-medium text-ink">
+                  What&apos;s Next? <span className="text-danger">*</span>
+                </label>
+                <input
+                  id="l-next"
+                  type="text"
+                  required
+                  value={whatsNext}
+                  onChange={(e) => setWhatsNext(e.target.value)}
+                  placeholder="Next action step..."
+                  className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink"
+                />
+              </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="l-next-date" className="block text-sm font-medium text-ink">
-                Next Follow-up Date
-              </label>
-              <input
-                id="l-next-date"
-                type="date"
-                value={nextFollowUpDate}
-                onChange={(e) => setNextFollowUpDate(e.target.value)}
-                className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink"
-              />
+              <div className="space-y-1.5">
+                <label htmlFor="l-next-date" className="block text-sm font-medium text-ink">
+                  Next Follow-up Date <span className="text-danger">*</span>
+                </label>
+                <input
+                  id="l-next-date"
+                  type="date"
+                  required
+                  value={nextFollowUpDate}
+                  onChange={(e) => setNextFollowUpDate(e.target.value)}
+                  className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink"
+                />
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="flex justify-end gap-2 pt-2">
             <button
