@@ -15,7 +15,12 @@ import { useParams } from "next/navigation";
 import React, { useCallback, useEffect, useState } from "react";
 import { DynamicFieldInput } from "@/components/DynamicFieldInput";
 import { ModalDialog } from "@/components/ModalDialog";
-import type { IClientFieldSchema, IProjectPermissions } from "@/lib/types";
+import { groupClientFields } from "@/lib/client-field-groups";
+import type {
+  IClientFieldGroup,
+  IClientFieldSchema,
+  IProjectPermissions,
+} from "@/lib/types";
 
 interface StageTab {
   id: string;
@@ -46,6 +51,7 @@ interface ProjectMeta {
   name: string;
   description: string;
   permissions: IProjectPermissions;
+  clientInformationGroups: IClientFieldGroup[];
   clientInformationSchema: IClientFieldSchema[];
   funnel: StageTab[];
 }
@@ -649,27 +655,40 @@ export default function ProjectClientsPage() {
           )}
 
           {project && project.clientInformationSchema.length > 0 && (
-            <div className="border-t border-border pt-4 space-y-3">
-              <h2 className="text-sm font-semibold text-ink">
-                Client Details
-              </h2>
-              <div className="grid gap-4 sm:grid-cols-2">
-                {project.clientInformationSchema.map((field) => (
-                  <div
-                    key={field.key}
-                    className={field.type === "text" ? "sm:col-span-2" : ""}
-                  >
-                    <DynamicFieldInput
-                      field={field}
-                      value={formInfo[field.key]}
-                      onChange={(val) =>
-                        setFormInfo((prev) => ({ ...prev, [field.key]: val }))
-                      }
-                      error={fieldErrors[field.key]}
-                    />
+            <div className="border-t border-border pt-4 space-y-4">
+              {groupClientFields(
+                project.clientInformationSchema,
+                project.clientInformationGroups || []
+              ).map((section) => (
+                <fieldset
+                  key={section.key}
+                  className="rounded-xl border border-border bg-canvas/50 p-4 space-y-3"
+                >
+                  <legend className="px-1.5 text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                    {section.label}
+                  </legend>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    {section.fields.map((field) => (
+                      <div
+                        key={field.key}
+                        className={field.type === "text" ? "sm:col-span-2" : ""}
+                      >
+                        <DynamicFieldInput
+                          field={field}
+                          value={formInfo[field.key]}
+                          onChange={(val) =>
+                            setFormInfo((prev) => ({
+                              ...prev,
+                              [field.key]: val,
+                            }))
+                          }
+                          error={fieldErrors[field.key]}
+                        />
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
+                </fieldset>
+              ))}
             </div>
           )}
 

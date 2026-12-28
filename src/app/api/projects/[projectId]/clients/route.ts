@@ -158,6 +158,9 @@ export async function GET(
         name: project.name,
         description: project.description,
         permissions,
+        clientInformationGroups: [...(project.clientInformationGroups || [])].sort(
+          (a, b) => a.order - b.order
+        ),
         clientInformationSchema: [...project.clientInformationSchema].sort(
           (a, b) => a.order - b.order
         ),

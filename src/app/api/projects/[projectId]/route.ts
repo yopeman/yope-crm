@@ -1,7 +1,10 @@
 import mongoose from "mongoose";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { normalizeClientSchemaDefinitions } from "@/lib/client-schema";
+import {
+  normalizeClientFieldGroups,
+  normalizeClientSchemaDefinitions,
+} from "@/lib/client-schema";
 import { connectDB } from "@/lib/db";
 import { requireAuthUser, zodErrorResponse } from "@/lib/http-helpers";
 import { handleApiError, requireProjectPermission } from "@/lib/permissions";
@@ -9,10 +12,17 @@ import { Invitation } from "@/models/Invitation";
 import { CLIENT_FIELD_TYPES } from "@/models/Project";
 import { ProjectMember } from "@/models/ProjectMember";
 
+const groupSchema = z.object({
+  key: z.string().optional(),
+  label: z.string().trim().min(1, "Group label is required"),
+  order: z.number().optional(),
+});
+
 const fieldSchema = z.object({
   key: z.string().optional(),
   label: z.string().trim().min(1),
   type: z.enum(CLIENT_FIELD_TYPES),
+  group: z.string().optional(),
   defaultValue: z.unknown().optional(),
   min: z.number().nullable().optional(),
   max: z.number().nullable().optional(),
@@ -36,6 +46,7 @@ const updateProjectSchema = z.object({
   name: z.string().trim().min(1).max(120).optional(),
   description: z.string().trim().max(500).optional(),
   status: z.enum(["active", "archived"]).optional(),
+  clientInformationGroups: z.array(groupSchema).optional(),
   clientInformationSchema: z.array(fieldSchema).optional(),
   funnel: z.array(stageSchema).min(1, "At least one funnel stage is required").optional(),
 });
@@ -76,6 +87,9 @@ export async function GET(
         createdBy: project.createdBy.toString(),
         isOwner,
         permissions,
+        clientInformationGroups: [...(project.clientInformationGroups || [])].sort(
+          (a, b) => a.order - b.order
+        ),
         clientInformationSchema: [...project.clientInformationSchema].sort(
           (a, b) => a.order - b.order
         ),
@@ -154,6 +168,16 @@ export async function PATCH(
       project.status = parsed.data.status;
     }
 
+    if (parsed.data.clientInformationGroups !== undefined) {
+      const { groups, error: groupError } = normalizeClientFieldGroups(
+        parsed.data.clientInformationGroups
+      );
+      if (groupError) {
+        return NextResponse.json({ error: groupError }, { status: 400 });
+      }
+      project.clientInformationGroups = groups;
+    }
+
     if (parsed.data.clientInformationSchema !== undefined) {
       const { fields, error } = normalizeClientSchemaDefinitions(
         parsed.data.clientInformationSchema
@@ -196,6 +220,9 @@ export async function PATCH(
         status: project.status,
         isOwner,
         permissions,
+        clientInformationGroups: [...(project.clientInformationGroups || [])].sort(
+          (a, b) => a.order - b.order
+        ),
         clientInformationSchema: project.clientInformationSchema,
         funnel: [...project.funnel]
           .sort((a, b) => a.order - b.order)

@@ -12,10 +12,17 @@ export const CLIENT_FIELD_TYPES = [
 
 export type ClientFieldType = (typeof CLIENT_FIELD_TYPES)[number];
 
+export interface IClientFieldGroup {
+  key: string;
+  label: string;
+  order: number;
+}
+
 export interface IClientFieldSchema {
   key: string;
   label: string;
   type: ClientFieldType;
+  group?: string;
   defaultValue?: unknown;
   min?: number | null;
   max?: number | null;

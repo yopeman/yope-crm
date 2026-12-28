@@ -12,7 +12,12 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import React, { useCallback, useEffect, useState } from "react";
 import { ModalDialog } from "@/components/ModalDialog";
-import type { IClientFieldSchema, IProjectPermissions } from "@/lib/types";
+import { groupClientFields } from "@/lib/client-field-groups";
+import type {
+  IClientFieldGroup,
+  IClientFieldSchema,
+  IProjectPermissions,
+} from "@/lib/types";
 
 interface StageOption {
   id: string;
@@ -54,6 +59,7 @@ export default function ClientFollowUpLogsPage() {
   }>();
 
   const [projectName, setProjectName] = useState("");
+  const [schemaGroups, setSchemaGroups] = useState<IClientFieldGroup[]>([]);
   const [schemaFields, setSchemaFields] = useState<IClientFieldSchema[]>([]);
   const [funnel, setFunnel] = useState<StageOption[]>([]);
   const [permissions, setPermissions] = useState<IProjectPermissions | null>(null);
@@ -83,6 +89,7 @@ export default function ClientFollowUpLogsPage() {
     if (res.ok) {
       const data = await res.json();
       setProjectName(data.project.name);
+      setSchemaGroups(data.project.clientInformationGroups || []);
       setSchemaFields(data.project.clientInformationSchema || []);
       setFunnel(data.project.funnel || []);
       setPermissions(data.permissions);
@@ -100,6 +107,7 @@ export default function ClientFollowUpLogsPage() {
         if (!active) return;
         if (data) {
           setProjectName(data.project.name);
+          setSchemaGroups(data.project.clientInformationGroups || []);
           setSchemaFields(data.project.clientInformationSchema || []);
           setFunnel(data.project.funnel || []);
           setPermissions(data.permissions);
@@ -274,24 +282,38 @@ export default function ClientFollowUpLogsPage() {
         </div>
 
         {schemaFields.length > 0 && (
-          <div className="grid gap-3 border-t border-border pt-4 sm:grid-cols-3 text-sm">
-            {schemaFields.map((f) => {
-              const val = client.information?.[f.key];
-              return (
-                <div key={f.key}>
-                  <p className="text-xs font-medium text-ink-muted">{f.label}</p>
-                  <p className="mt-0.5 text-ink">
-                    {val === undefined || val === null || val === ""
-                      ? "—"
-                      : typeof val === "boolean"
-                      ? val
-                        ? "Yes"
-                        : "No"
-                      : String(val)}
-                  </p>
+          <div className="space-y-4 border-t border-border pt-4 text-sm">
+            {groupClientFields(schemaFields, schemaGroups).map((section) => (
+              <fieldset
+                key={section.key}
+                className="rounded-xl border border-border bg-canvas/50 p-3.5"
+              >
+                <legend className="px-1.5 text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                  {section.label}
+                </legend>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {section.fields.map((f) => {
+                    const val = client.information?.[f.key];
+                    return (
+                      <div key={f.key}>
+                        <p className="text-xs font-medium text-ink-muted">
+                          {f.label}
+                        </p>
+                        <p className="mt-0.5 text-ink">
+                          {val === undefined || val === null || val === ""
+                            ? "—"
+                            : typeof val === "boolean"
+                            ? val
+                              ? "Yes"
+                              : "No"
+                            : String(val)}
+                        </p>
+                      </div>
+                    );
+                  })}
                 </div>
-              );
-            })}
+              </fieldset>
+            ))}
           </div>
         )}
       </section>

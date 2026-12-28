@@ -1,6 +1,7 @@
 import {
   CLIENT_FIELD_TYPES,
   type ClientFieldType,
+  type IClientFieldGroup,
   type IClientFieldSchema,
 } from "@/models/Project";
 
@@ -13,10 +14,46 @@ export function slugifyFieldKey(label: string, fallbackIndex: number): string {
   return base || `field_${fallbackIndex + 1}`;
 }
 
+export interface RawGroupInput {
+  key?: string;
+  label: string;
+  order?: number;
+}
+
+export function normalizeClientFieldGroups(
+  groups: RawGroupInput[]
+): { groups: IClientFieldGroup[]; error?: string } {
+  const seenKeys = new Set<string>();
+  const normalized: IClientFieldGroup[] = [];
+
+  for (let i = 0; i < groups.length; i++) {
+    const g = groups[i];
+    const label = (g.label ?? "").trim();
+    if (!label) {
+      return { groups: [], error: `Group #${i + 1} label is required` };
+    }
+
+    let key = (g.key ?? "").trim() || `grp_${slugifyFieldKey(label, i)}`;
+    if (seenKeys.has(key)) {
+      key = `${key}_${i + 1}`;
+    }
+    seenKeys.add(key);
+
+    normalized.push({
+      key,
+      label,
+      order: typeof g.order === "number" ? g.order : i,
+    });
+  }
+
+  return { groups: normalized };
+}
+
 export interface RawFieldInput {
   key?: string;
   label: string;
   type: ClientFieldType;
+  group?: string;
   defaultValue?: unknown;
   min?: number | null;
   max?: number | null;
@@ -81,6 +118,7 @@ export function normalizeClientSchemaDefinitions(
       key,
       label,
       type: f.type,
+      group: (f.group ?? "").trim(),
       defaultValue: f.defaultValue,
       min,
       max,

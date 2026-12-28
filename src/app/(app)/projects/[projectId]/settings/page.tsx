@@ -17,6 +17,7 @@ import { PermissionMatrix } from "@/components/PermissionMatrix";
 import {
   CLIENT_FIELD_TYPES,
   type ClientFieldType,
+  type IClientFieldGroup,
   type IClientFieldSchema,
   type IProjectPermissions,
 } from "@/lib/types";
@@ -67,6 +68,7 @@ export default function ProjectSettingsPage() {
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState<"active" | "archived">("active");
   const [funnel, setFunnel] = useState<StageItem[]>([]);
+  const [fieldGroups, setFieldGroups] = useState<IClientFieldGroup[]>([]);
   const [schemaFields, setSchemaFields] = useState<FieldDraft[]>([]);
   const [members, setMembers] = useState<MemberItem[]>([]);
   const [pendingInvites, setPendingInvites] = useState<PendingInvite[]>([]);
@@ -92,6 +94,7 @@ export default function ProjectSettingsPage() {
         setDescription(p.description || "");
         setStatus(p.status);
         setFunnel(p.funnel || []);
+        setFieldGroups(p.clientInformationGroups || []);
         setSchemaFields(withOptionsText(p.clientInformationSchema || []));
         setPermissions(p.permissions);
         setMembers(data.members || []);
@@ -116,7 +119,21 @@ export default function ProjectSettingsPage() {
         ...s,
         order: idx + 1,
       }));
-      const normalizedFields = schemaFields.map((f, idx) => {
+      const normalizedGroups = fieldGroups.map((g, idx) => ({
+        key: g.key,
+        label: g.label,
+        order: idx,
+      }));
+      const validGroupKeys = new Set(normalizedGroups.map((g) => g.key));
+      const orderedFields: FieldDraft[] = [
+        ...normalizedGroups.flatMap((g) =>
+          schemaFields.filter((f) => f.group === g.key)
+        ),
+        ...schemaFields.filter(
+          (f) => !f.group || !validGroupKeys.has(f.group)
+        ),
+      ];
+      const normalizedFields = orderedFields.map((f, idx) => {
         const rawOptions =
           f.optionsText !== undefined
             ? f.optionsText
@@ -128,6 +145,7 @@ export default function ProjectSettingsPage() {
         void _ignored;
         return {
           ...rest,
+          group: f.group && validGroupKeys.has(f.group) ? f.group : "",
           options: rawOptions,
           order: idx,
         };
@@ -140,6 +158,7 @@ export default function ProjectSettingsPage() {
           description,
           status,
           funnel: normalizedFunnel,
+          clientInformationGroups: normalizedGroups,
           clientInformationSchema: normalizedFields,
         }),
       });
@@ -148,6 +167,7 @@ export default function ProjectSettingsPage() {
         setErr(data.error || "Failed to save settings");
       } else {
         setFunnel(data.project.funnel);
+        setFieldGroups(data.project.clientInformationGroups || []);
         setSchemaFields(withOptionsText(data.project.clientInformationSchema));
         setMsg("Project settings saved.");
       }
@@ -178,13 +198,41 @@ export default function ProjectSettingsPage() {
     setFunnel(copy);
   };
 
-  const addField = () => {
+  const addGroup = () => {
+    setFieldGroups((prev) => [
+      ...prev,
+      {
+        key: `grp_${Date.now().toString(36)}_${prev.length + 1}`,
+        label: `Group ${prev.length + 1}`,
+        order: prev.length,
+      },
+    ]);
+  };
+
+  const moveGroup = (idx: number, dir: -1 | 1) => {
+    const target = idx + dir;
+    if (target < 0 || target >= fieldGroups.length) return;
+    const copy = [...fieldGroups];
+    const [item] = copy.splice(idx, 1);
+    copy.splice(target, 0, item);
+    setFieldGroups(copy);
+  };
+
+  const removeGroup = (groupKey: string) => {
+    setFieldGroups((prev) => prev.filter((g) => g.key !== groupKey));
+    setSchemaFields((prev) =>
+      prev.map((f) => (f.group === groupKey ? { ...f, group: "" } : f))
+    );
+  };
+
+  const addField = (groupKey = "") => {
     setSchemaFields((prev) => [
       ...prev,
       {
-        key: `field_${Date.now().toString(36)}`,
+        key: `field_${Date.now().toString(36)}_${prev.length + 1}`,
         label: `Custom Field ${prev.length + 1}`,
         type: "string",
+        group: groupKey,
         isRequired: false,
         options: [],
         optionsText: "",
@@ -192,6 +240,50 @@ export default function ProjectSettingsPage() {
         showInList: false,
       },
     ]);
+  };
+
+  const updateFieldByKey = (
+    fieldKey: string,
+    updater: (f: FieldDraft) => FieldDraft
+  ) => {
+    setSchemaFields((prev) =>
+      prev.map((f) => (f.key === fieldKey ? updater(f) : f))
+    );
+  };
+
+  const removeFieldByKey = (fieldKey: string) => {
+    setSchemaFields((prev) => prev.filter((f) => f.key !== fieldKey));
+  };
+
+  const moveFieldInGroup = (
+    fieldKey: string,
+    groupKey: string,
+    dir: -1 | 1
+  ) => {
+    setSchemaFields((prev) => {
+      const validGroupKeys = new Set(fieldGroups.map((g) => g.key));
+      const matchesGroup = (f: FieldDraft) =>
+        groupKey
+          ? f.group === groupKey
+          : !f.group || !validGroupKeys.has(f.group);
+
+      const indices: number[] = [];
+      prev.forEach((f, idx) => {
+        if (matchesGroup(f)) indices.push(idx);
+      });
+
+      const pos = indices.findIndex((i) => prev[i].key === fieldKey);
+      const targetPos = pos + dir;
+      if (pos === -1 || targetPos < 0 || targetPos >= indices.length) {
+        return prev;
+      }
+
+      const copy = [...prev];
+      const idxA = indices[pos];
+      const idxB = indices[targetPos];
+      [copy[idxA], copy[idxB]] = [copy[idxB], copy[idxA]];
+      return copy;
+    });
   };
 
   const updateMemberPerms = async (
@@ -234,6 +326,245 @@ export default function ProjectSettingsPage() {
       router.push("/projects");
     }
   };
+
+  const validGroupKeys = new Set(fieldGroups.map((g) => g.key));
+  const ungroupedFields = schemaFields.filter(
+    (f) => !f.group || !validGroupKeys.has(f.group)
+  );
+
+  const renderFieldCard = (
+    field: FieldDraft,
+    idxInGroup: number,
+    totalInGroup: number,
+    groupKey: string
+  ) => (
+    <div
+      key={field.key}
+      className="space-y-3 rounded-xl border border-border bg-surface p-4"
+    >
+      <div className="grid gap-3 sm:grid-cols-12 sm:items-end">
+        <div className="sm:col-span-3 space-y-1">
+          <label className="text-xs font-medium text-ink-muted">
+            Field Label
+          </label>
+          <input
+            type="text"
+            required
+            disabled={!canEdit}
+            value={field.label}
+            onChange={(e) =>
+              updateFieldByKey(field.key, (f) => ({
+                ...f,
+                label: e.target.value,
+              }))
+            }
+            className="w-full rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-sm text-ink"
+          />
+        </div>
+
+        <div className="sm:col-span-2 space-y-1">
+          <label className="text-xs font-medium text-ink-muted">Type</label>
+          <select
+            disabled={!canEdit}
+            value={field.type}
+            onChange={(e) =>
+              updateFieldByKey(field.key, (f) => ({
+                ...f,
+                type: e.target.value as ClientFieldType,
+              }))
+            }
+            className="w-full rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-sm text-ink"
+          >
+            {CLIENT_FIELD_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {fieldGroups.length > 0 && (
+          <div className="sm:col-span-2 space-y-1">
+            <label className="text-xs font-medium text-ink-muted">Group</label>
+            <select
+              disabled={!canEdit}
+              value={
+                field.group && validGroupKeys.has(field.group)
+                  ? field.group
+                  : ""
+              }
+              onChange={(e) =>
+                updateFieldByKey(field.key, (f) => ({
+                  ...f,
+                  group: e.target.value,
+                }))
+              }
+              className="w-full rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-sm text-ink"
+            >
+              <option value="">Ungrouped</option>
+              {fieldGroups.map((g) => (
+                <option key={g.key} value={g.key}>
+                  {g.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        <div
+          className={`flex flex-wrap items-center gap-3 pb-1 ${
+            fieldGroups.length > 0 ? "sm:col-span-3" : "sm:col-span-5"
+          }`}
+        >
+          <label className="inline-flex items-center gap-1.5 text-xs text-ink cursor-pointer">
+            <input
+              type="checkbox"
+              disabled={!canEdit}
+              checked={field.isRequired}
+              onChange={(e) =>
+                updateFieldByKey(field.key, (f) => ({
+                  ...f,
+                  isRequired: e.target.checked,
+                }))
+              }
+              className="accent-brand"
+            />
+            Required
+          </label>
+          <label className="inline-flex items-center gap-1.5 text-xs text-ink cursor-pointer">
+            <input
+              type="checkbox"
+              disabled={!canEdit}
+              checked={field.showInList}
+              onChange={(e) =>
+                updateFieldByKey(field.key, (f) => ({
+                  ...f,
+                  showInList: e.target.checked,
+                }))
+              }
+              className="accent-brand"
+            />
+            Show in list
+          </label>
+        </div>
+
+        {canEdit && (
+          <div className="flex items-center justify-end gap-1 sm:col-span-2">
+            <button
+              type="button"
+              onClick={() => moveFieldInGroup(field.key, groupKey, -1)}
+              disabled={idxInGroup === 0}
+              aria-label="Move field up"
+              className="rounded p-1.5 text-ink-muted hover:bg-surface-muted disabled:opacity-30 cursor-pointer"
+            >
+              <ArrowUp className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => moveFieldInGroup(field.key, groupKey, 1)}
+              disabled={idxInGroup === totalInGroup - 1}
+              aria-label="Move field down"
+              className="rounded p-1.5 text-ink-muted hover:bg-surface-muted disabled:opacity-30 cursor-pointer"
+            >
+              <ArrowDown className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => removeFieldByKey(field.key)}
+              aria-label="Remove custom field"
+              className="rounded p-1.5 text-danger hover:bg-danger/10 cursor-pointer"
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+      </div>
+
+      {field.type === "enum" && (
+        <div className="space-y-1">
+          <label className="text-xs font-medium text-ink-muted">
+            Options (comma-separated)
+          </label>
+          <input
+            type="text"
+            disabled={!canEdit}
+            value={field.optionsText ?? (field.options ?? []).join(", ")}
+            onChange={(e) => {
+              const raw = e.target.value;
+              updateFieldByKey(field.key, (f) => ({
+                ...f,
+                optionsText: raw,
+                options: raw
+                  .split(",")
+                  .map((o) => o.trim())
+                  .filter(Boolean),
+              }));
+            }}
+            placeholder="Option A, Option B, Option C"
+            className="w-full rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-sm text-ink"
+          />
+        </div>
+      )}
+
+      {(field.type === "number" ||
+        field.type === "string" ||
+        field.type === "text") && (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-ink-muted">
+              {field.type === "number" ? "Min Value" : "Min Length"}
+            </label>
+            <input
+              type="number"
+              disabled={!canEdit}
+              value={field.min ?? ""}
+              onChange={(e) =>
+                updateFieldByKey(field.key, (f) => ({
+                  ...f,
+                  min: e.target.value === "" ? null : Number(e.target.value),
+                }))
+              }
+              className="w-full rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-xs text-ink"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-ink-muted">
+              {field.type === "number" ? "Max Value" : "Max Length"}
+            </label>
+            <input
+              type="number"
+              disabled={!canEdit}
+              value={field.max ?? ""}
+              onChange={(e) =>
+                updateFieldByKey(field.key, (f) => ({
+                  ...f,
+                  max: e.target.value === "" ? null : Number(e.target.value),
+                }))
+              }
+              className="w-full rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-xs text-ink"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-ink-muted">
+              Default Value
+            </label>
+            <input
+              type="text"
+              disabled={!canEdit}
+              value={String(field.defaultValue ?? "")}
+              onChange={(e) =>
+                updateFieldByKey(field.key, (f) => ({
+                  ...f,
+                  defaultValue: e.target.value,
+                }))
+              }
+              className="w-full rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-xs text-ink"
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
 
   if (loading) {
     return <p className="text-sm text-ink-muted">Loading project settings...</p>;
@@ -472,257 +803,160 @@ export default function ProjectSettingsPage() {
 
         {/* Client Information Schema Builder */}
         <section className="rounded-2xl border border-border bg-surface p-6 space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-lg font-semibold text-ink">
                 Custom Client Information Fields
               </h2>
               <p className="text-xs text-ink-muted">
-                Define the fields collected for every client in this project.
+                Organize fields into groups (rendered as labeled fieldsets on client forms) and reorder groups or fields.
               </p>
             </div>
             {canEdit && (
-              <button
-                type="button"
-                onClick={addField}
-                className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-muted cursor-pointer"
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                Add Field
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={addGroup}
+                  className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-muted cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  Add Group
+                </button>
+                <button
+                  type="button"
+                  onClick={() => addField("")}
+                  className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-muted cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  Add Field
+                </button>
+              </div>
             )}
           </div>
 
-          {schemaFields.length === 0 ? (
+          {fieldGroups.length === 0 && schemaFields.length === 0 ? (
             <p className="text-sm text-ink-muted">
-              No custom fields yet. Click &ldquo;Add Field&rdquo; to collect company, phone, budget, or other client details.
+              No custom fields yet. Click &ldquo;Add Group&rdquo; or &ldquo;Add Field&rdquo; to collect company, phone, budget, or other client details.
             </p>
           ) : (
-            <div className="space-y-3">
-              {schemaFields.map((field, idx) => (
-                <div
-                  key={field.key}
-                  className="space-y-3 rounded-xl border border-border bg-canvas p-4"
-                >
-                  <div className="grid gap-3 sm:grid-cols-12 sm:items-end">
-                    <div className="sm:col-span-4 space-y-1">
-                      <label className="text-xs font-medium text-ink-muted">
-                        Field Label
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        disabled={!canEdit}
-                        value={field.label}
-                        onChange={(e) =>
-                          setSchemaFields((prev) =>
-                            prev.map((f, i) =>
-                              i === idx ? { ...f, label: e.target.value } : f
-                            )
-                          )
-                        }
-                        className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-sm text-ink"
-                      />
-                    </div>
-
-                    <div className="sm:col-span-3 space-y-1">
-                      <label className="text-xs font-medium text-ink-muted">
-                        Type
-                      </label>
-                      <select
-                        disabled={!canEdit}
-                        value={field.type}
-                        onChange={(e) =>
-                          setSchemaFields((prev) =>
-                            prev.map((f, i) =>
-                              i === idx
-                                ? {
-                                    ...f,
-                                    type: e.target.value as ClientFieldType,
-                                  }
-                                : f
-                            )
-                          )
-                        }
-                        className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-sm text-ink"
-                      >
-                        {CLIENT_FIELD_TYPES.map((t) => (
-                          <option key={t} value={t}>
-                            {t}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-3 sm:col-span-4 pb-1">
-                      <label className="inline-flex items-center gap-1.5 text-xs text-ink cursor-pointer">
+            <div className="space-y-4">
+              {fieldGroups.map((grp, gIdx) => {
+                const grpFields = schemaFields.filter(
+                  (f) => f.group === grp.key
+                );
+                return (
+                  <div
+                    key={grp.key}
+                    className="space-y-3 rounded-xl border border-border bg-canvas p-4"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+                      <div className="flex-1 min-w-44">
+                        <label className="sr-only">Group label</label>
                         <input
-                          type="checkbox"
+                          type="text"
+                          required
                           disabled={!canEdit}
-                          checked={field.isRequired}
+                          aria-label={`Group ${gIdx + 1} label`}
+                          placeholder="Group label (e.g. Contact Information)"
+                          value={grp.label}
                           onChange={(e) =>
-                            setSchemaFields((prev) =>
-                              prev.map((f, i) =>
-                                i === idx
-                                  ? { ...f, isRequired: e.target.checked }
-                                  : f
+                            setFieldGroups((prev) =>
+                              prev.map((g, i) =>
+                                i === gIdx ? { ...g, label: e.target.value } : g
                               )
                             )
                           }
-                          className="accent-brand"
+                          className="w-full rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-semibold text-ink"
                         />
-                        Required
-                      </label>
-                      <label className="inline-flex items-center gap-1.5 text-xs text-ink cursor-pointer">
-                        <input
-                          type="checkbox"
-                          disabled={!canEdit}
-                          checked={field.showInList}
-                          onChange={(e) =>
-                            setSchemaFields((prev) =>
-                              prev.map((f, i) =>
-                                i === idx
-                                  ? { ...f, showInList: e.target.checked }
-                                  : f
-                              )
-                            )
-                          }
-                          className="accent-brand"
-                        />
-                        Show in list
-                      </label>
+                      </div>
+
+                      {canEdit && (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => addField(grp.key)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface-muted cursor-pointer"
+                          >
+                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                            Add Field
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => moveGroup(gIdx, -1)}
+                            disabled={gIdx === 0}
+                            aria-label="Move group up"
+                            className="rounded p-1.5 text-ink-muted hover:bg-surface-muted disabled:opacity-30 cursor-pointer"
+                          >
+                            <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => moveGroup(gIdx, 1)}
+                            disabled={gIdx === fieldGroups.length - 1}
+                            aria-label="Move group down"
+                            className="rounded p-1.5 text-ink-muted hover:bg-surface-muted disabled:opacity-30 cursor-pointer"
+                          >
+                            <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removeGroup(grp.key)}
+                            aria-label="Remove group"
+                            className="rounded p-1.5 text-danger hover:bg-danger/10 cursor-pointer"
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                        </div>
+                      )}
                     </div>
 
-                    {canEdit && (
-                      <div className="flex justify-end sm:col-span-1">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSchemaFields((prev) =>
-                              prev.filter((_, i) => i !== idx)
-                            )
-                          }
-                          aria-label="Remove custom field"
-                          className="rounded p-1.5 text-danger hover:bg-danger/10 cursor-pointer"
-                        >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        </button>
+                    {grpFields.length === 0 ? (
+                      <p className="text-xs text-ink-muted">
+                        No fields in this group yet. Click &ldquo;Add Field&rdquo; above.
+                      </p>
+                    ) : (
+                      <div className="space-y-3">
+                        {grpFields.map((field, fIdx) =>
+                          renderFieldCard(
+                            field,
+                            fIdx,
+                            grpFields.length,
+                            grp.key
+                          )
+                        )}
                       </div>
                     )}
                   </div>
+                );
+              })}
 
-                  {field.type === "enum" && (
-                    <div className="space-y-1">
-                      <label className="text-xs font-medium text-ink-muted">
-                        Options (comma-separated)
-                      </label>
-                      <input
-                        type="text"
-                        disabled={!canEdit}
-                        value={field.optionsText ?? (field.options ?? []).join(", ")}
-                        onChange={(e) => {
-                          const raw = e.target.value;
-                          setSchemaFields((prev) =>
-                            prev.map((f, i) =>
-                              i === idx
-                                ? {
-                                    ...f,
-                                    optionsText: raw,
-                                    options: raw
-                                      .split(",")
-                                      .map((o) => o.trim())
-                                      .filter(Boolean),
-                                  }
-                                : f
-                            )
-                          );
-                        }}
-                        placeholder="Option A, Option B, Option C"
-                        className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-sm text-ink"
-                      />
+              {ungroupedFields.length > 0 && (
+                <div
+                  className={
+                    fieldGroups.length > 0
+                      ? "space-y-3 rounded-xl border border-dashed border-border bg-canvas/60 p-4"
+                      : "space-y-3"
+                  }
+                >
+                  {fieldGroups.length > 0 && (
+                    <div className="flex items-center justify-between border-b border-border pb-2">
+                      <span className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                        Ungrouped Fields
+                      </span>
                     </div>
                   )}
-
-                  {(field.type === "number" ||
-                    field.type === "string" ||
-                    field.type === "text") && (
-                    <div className="grid gap-3 sm:grid-cols-3">
-                      <div className="space-y-1">
-                        <label className="text-xs font-medium text-ink-muted">
-                          {field.type === "number" ? "Min Value" : "Min Length"}
-                        </label>
-                        <input
-                          type="number"
-                          disabled={!canEdit}
-                          value={field.min ?? ""}
-                          onChange={(e) =>
-                            setSchemaFields((prev) =>
-                              prev.map((f, i) =>
-                                i === idx
-                                  ? {
-                                      ...f,
-                                      min:
-                                        e.target.value === ""
-                                          ? null
-                                          : Number(e.target.value),
-                                    }
-                                  : f
-                              )
-                            )
-                          }
-                          className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-ink"
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <label className="text-xs font-medium text-ink-muted">
-                          {field.type === "number" ? "Max Value" : "Max Length"}
-                        </label>
-                        <input
-                          type="number"
-                          disabled={!canEdit}
-                          value={field.max ?? ""}
-                          onChange={(e) =>
-                            setSchemaFields((prev) =>
-                              prev.map((f, i) =>
-                                i === idx
-                                  ? {
-                                      ...f,
-                                      max:
-                                        e.target.value === ""
-                                          ? null
-                                          : Number(e.target.value),
-                                    }
-                                  : f
-                              )
-                            )
-                          }
-                          className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-ink"
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <label className="text-xs font-medium text-ink-muted">
-                          Default Value
-                        </label>
-                        <input
-                          type="text"
-                          disabled={!canEdit}
-                          value={String(field.defaultValue ?? "")}
-                          onChange={(e) =>
-                            setSchemaFields((prev) =>
-                              prev.map((f, i) =>
-                                i === idx
-                                  ? { ...f, defaultValue: e.target.value }
-                                  : f
-                              )
-                            )
-                          }
-                          className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-ink"
-                        />
-                      </div>
-                    </div>
-                  )}
+                  <div className="space-y-3">
+                    {ungroupedFields.map((field, fIdx) =>
+                      renderFieldCard(
+                        field,
+                        fIdx,
+                        ungroupedFields.length,
+                        ""
+                      )
+                    )}
+                  </div>
                 </div>
-              ))}
+              )}
             </div>
           )}
         </section>

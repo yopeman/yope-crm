@@ -62,6 +62,9 @@ export async function GET(
       project: {
         id: project._id.toString(),
         name: project.name,
+        clientInformationGroups: [...(project.clientInformationGroups || [])].sort(
+          (a, b) => a.order - b.order
+        ),
         clientInformationSchema: [...project.clientInformationSchema].sort(
           (a, b) => a.order - b.order
         ),

@@ -1,7 +1,10 @@
 import mongoose from "mongoose";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { normalizeClientSchemaDefinitions } from "@/lib/client-schema";
+import {
+  normalizeClientFieldGroups,
+  normalizeClientSchemaDefinitions,
+} from "@/lib/client-schema";
 import { connectDB } from "@/lib/db";
 import { requireAuthUser, zodErrorResponse } from "@/lib/http-helpers";
 import {
@@ -16,10 +19,17 @@ import {
 } from "@/models/Project";
 import { OWNER_PERMISSIONS, ProjectMember } from "@/models/ProjectMember";
 
+const groupSchema = z.object({
+  key: z.string().optional(),
+  label: z.string().trim().min(1, "Group label is required"),
+  order: z.number().optional(),
+});
+
 const fieldSchema = z.object({
   key: z.string().optional(),
   label: z.string().trim().min(1),
   type: z.enum(CLIENT_FIELD_TYPES),
+  group: z.string().optional(),
   defaultValue: z.unknown().optional(),
   min: z.number().nullable().optional(),
   max: z.number().nullable().optional(),
@@ -41,6 +51,7 @@ const funnelStageInputSchema = z.object({
 const createProjectSchema = z.object({
   name: z.string().trim().min(1, "Project name is required").max(120),
   description: z.string().trim().max(500).optional(),
+  clientInformationGroups: z.array(groupSchema).optional(),
   clientInformationSchema: z.array(fieldSchema).optional(),
   funnel: z.array(funnelStageInputSchema).optional(),
 });
@@ -100,6 +111,13 @@ export async function POST(req: NextRequest) {
       return zodErrorResponse(parsed.error.issues);
     }
 
+    const { groups, error: groupError } = normalizeClientFieldGroups(
+      parsed.data.clientInformationGroups ?? []
+    );
+    if (groupError) {
+      return NextResponse.json({ error: groupError }, { status: 400 });
+    }
+
     const { fields, error } = normalizeClientSchemaDefinitions(
       parsed.data.clientInformationSchema ?? []
     );
@@ -124,6 +142,7 @@ export async function POST(req: NextRequest) {
     const project = await Project.create({
       name: parsed.data.name,
       description: parsed.data.description || "",
+      clientInformationGroups: groups,
       clientInformationSchema: fields,
       funnel,
       createdBy: user._id,
@@ -153,6 +172,7 @@ export async function POST(req: NextRequest) {
             order: s.order,
             isFinal: s.isFinal,
           })),
+          clientInformationGroups: project.clientInformationGroups,
           clientInformationSchema: project.clientInformationSchema,
           isOwner: true,
           permissions: OWNER_PERMISSIONS,

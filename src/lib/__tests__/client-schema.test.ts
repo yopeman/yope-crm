@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { groupClientFields } from "@/lib/client-field-groups";
 import {
+  normalizeClientFieldGroups,
   normalizeClientSchemaDefinitions,
   validateAndNormalizeClientInfo,
 } from "@/lib/client-schema";
@@ -63,5 +65,31 @@ describe("client-schema", () => {
       website: "https://acme.com",
     });
     expect(typeof good.data.renewal).toBe("string");
+  });
+
+  it("normalizes groups and orders fields inside each group with ungrouped fallback", () => {
+    const { groups, error } = normalizeClientFieldGroups([
+      { key: "g_billing", label: "Billing", order: 1 },
+      { key: "g_contact", label: "Contact Info", order: 0 },
+    ]);
+    expect(error).toBeUndefined();
+    expect(groups.map((g) => g.key)).toEqual(["g_billing", "g_contact"]);
+
+    const { fields } = normalizeClientSchemaDefinitions([
+      { key: "phone", label: "Phone", type: "phone", group: "g_contact", order: 1 },
+      { key: "email", label: "Email", type: "email", group: "g_contact", order: 0 },
+      { key: "vat", label: "VAT", type: "string", group: "g_billing", order: 0 },
+      { key: "notes", label: "Notes", type: "text", order: 2 },
+    ]);
+
+    const sections = groupClientFields(fields, groups);
+    expect(sections.map((s) => s.label)).toEqual([
+      "Contact Info",
+      "Billing",
+      "Other Details",
+    ]);
+    expect(sections[0].fields.map((f) => f.key)).toEqual(["email", "phone"]);
+    expect(sections[1].fields.map((f) => f.key)).toEqual(["vat"]);
+    expect(sections[2].fields.map((f) => f.key)).toEqual(["notes"]);
   });
 });
