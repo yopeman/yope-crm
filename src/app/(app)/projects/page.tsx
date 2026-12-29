@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  BarChart3,
   Check,
   Copy,
   FolderKanban,
@@ -208,6 +209,14 @@ export default function ProjectsPage() {
         >
           <Users className="h-3.5 w-3.5" aria-hidden="true" />
           Open Clients
+        </Link>
+
+        <Link
+          href={`/projects/${p.id}/reports`}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-muted"
+        >
+          <BarChart3 className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
+          Reports
         </Link>
 
         {p.permissions?.project?.edit && (

@@ -2,6 +2,7 @@
 
 import {
   ArrowLeft,
+  BarChart3,
   CalendarClock,
   Edit3,
   History,
@@ -323,6 +324,13 @@ function ProjectClientsContent() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={`/projects/${projectId}/reports`}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3.5 py-2 text-sm font-medium text-ink hover:bg-surface-muted"
+          >
+            <BarChart3 className="h-4 w-4 text-brand" aria-hidden="true" />
+            Reports
+          </Link>
           {canEditProject && (
             <Link
               href={`/projects/${projectId}/settings`}
