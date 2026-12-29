@@ -12,7 +12,9 @@ import {
 import Link from "next/link";
 import React, { useEffect, useState } from "react";
 import { ModalDialog } from "@/components/ModalDialog";
+import { Pagination } from "@/components/Pagination";
 import { PermissionMatrix } from "@/components/PermissionMatrix";
+import type { PaginationMeta } from "@/lib/pagination";
 import type { IProjectPermissions } from "@/lib/types";
 
 interface ProjectItem {
@@ -36,6 +38,14 @@ const DEFAULT_INVITE_PERMS: IProjectPermissions = {
 export default function ProjectsPage() {
   const [owned, setOwned] = useState<ProjectItem[]>([]);
   const [invited, setInvited] = useState<ProjectItem[]>([]);
+  const [ownedPage, setOwnedPage] = useState(1);
+  const [invitedPage, setInvitedPage] = useState(1);
+  const [limit, setLimit] = useState(9);
+  const [ownedPagination, setOwnedPagination] = useState<PaginationMeta | null>(
+    null
+  );
+  const [invitedPagination, setInvitedPagination] =
+    useState<PaginationMeta | null>(null);
   const [loading, setLoading] = useState(true);
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -55,31 +65,39 @@ export default function ProjectsPage() {
   const [inviting, setInviting] = useState(false);
 
   const loadProjects = async () => {
-    const res = await fetch("/api/projects");
+    const res = await fetch(
+      `/api/projects?ownedPage=${ownedPage}&invitedPage=${invitedPage}&limit=${limit}`
+    );
     if (res.ok) {
       const data = await res.json();
       setOwned(data.ownedProjects || []);
       setInvited(data.invitedProjects || []);
+      setOwnedPagination(data.ownedPagination || null);
+      setInvitedPagination(data.invitedPagination || null);
     }
     setLoading(false);
   };
 
   useEffect(() => {
     let active = true;
-    fetch("/api/projects")
+    fetch(
+      `/api/projects?ownedPage=${ownedPage}&invitedPage=${invitedPage}&limit=${limit}`
+    )
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!active) return;
         if (data) {
           setOwned(data.ownedProjects || []);
           setInvited(data.invitedProjects || []);
+          setOwnedPagination(data.ownedPagination || null);
+          setInvitedPagination(data.invitedPagination || null);
         }
         setLoading(false);
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [ownedPage, invitedPage, limit]);
 
   const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -242,31 +260,51 @@ export default function ProjectsPage() {
           <section className="space-y-4">
             <h2 className="flex items-center gap-2 text-lg font-semibold text-ink">
               <FolderKanban className="h-5 w-5 text-brand" aria-hidden="true" />
-              My Projects ({owned.length})
+              My Projects ({ownedPagination?.total ?? owned.length})
             </h2>
             {owned.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-border bg-surface p-8 text-center text-sm text-ink-muted">
                 No owned projects yet. Click &ldquo;New Project&rdquo; to get started.
               </div>
             ) : (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {owned.map(renderCard)}
-              </div>
+              <>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {owned.map(renderCard)}
+                </div>
+                <Pagination
+                  pagination={ownedPagination}
+                  onPageChange={(nextPage) => setOwnedPage(nextPage)}
+                  onLimitChange={(nextLimit) => {
+                    setLimit(nextLimit);
+                    setOwnedPage(1);
+                    setInvitedPage(1);
+                  }}
+                  pageSizeOptions={[6, 9, 18, 30]}
+                  itemLabel="projects"
+                />
+              </>
             )}
           </section>
 
           <section className="space-y-4">
             <h2 className="text-lg font-semibold text-ink">
-              Invited Projects ({invited.length})
+              Invited Projects ({invitedPagination?.total ?? invited.length})
             </h2>
             {invited.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-border bg-surface p-6 text-center text-sm text-ink-muted">
                 No invited projects yet.
               </div>
             ) : (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {invited.map(renderCard)}
-              </div>
+              <>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {invited.map(renderCard)}
+                </div>
+                <Pagination
+                  pagination={invitedPagination}
+                  onPageChange={(nextPage) => setInvitedPage(nextPage)}
+                  itemLabel="projects"
+                />
+              </>
             )}
           </section>
         </>

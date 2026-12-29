@@ -3,6 +3,8 @@
 import { Bell, CheckCheck, ExternalLink, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { Pagination } from "@/components/Pagination";
+import type { PaginationMeta } from "@/lib/pagination";
 
 interface NotificationItem {
   id: string;
@@ -21,25 +23,37 @@ export default function NotificationsPage() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [filter, setFilter] = useState<"all" | "unread" | "read">("all");
   const [codeFilter, setCodeFilter] = useState("");
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
+  const [pagination, setPagination] = useState<PaginationMeta | null>(null);
   const [loading, setLoading] = useState(true);
   const [syncMsg, setSyncMsg] = useState("");
 
   const loadNotifications = async () => {
     setLoading(true);
-    const params = new URLSearchParams({ filter });
+    const params = new URLSearchParams({
+      filter,
+      page: String(page),
+      limit: String(limit),
+    });
     if (codeFilter) params.set("code", codeFilter);
     const res = await fetch(`/api/notifications?${params.toString()}`);
     if (res.ok) {
       const data = await res.json();
       setItems(data.notifications || []);
       setUnreadCount(data.unreadCount || 0);
+      setPagination(data.pagination || null);
     }
     setLoading(false);
   };
 
   useEffect(() => {
     let active = true;
-    const params = new URLSearchParams({ filter });
+    const params = new URLSearchParams({
+      filter,
+      page: String(page),
+      limit: String(limit),
+    });
     if (codeFilter) params.set("code", codeFilter);
     fetch(`/api/notifications?${params.toString()}`)
       .then((res) => (res.ok ? res.json() : null))
@@ -48,13 +62,14 @@ export default function NotificationsPage() {
         if (data) {
           setItems(data.notifications || []);
           setUnreadCount(data.unreadCount || 0);
+          setPagination(data.pagination || null);
         }
         setLoading(false);
       });
     return () => {
       active = false;
     };
-  }, [filter, codeFilter]);
+  }, [filter, codeFilter, page, limit]);
 
   const markRead = async (ids?: string[]) => {
     const res = await fetch("/api/notifications/read", {
@@ -133,7 +148,10 @@ export default function NotificationsPage() {
             <button
               key={tab}
               type="button"
-              onClick={() => setFilter(tab)}
+              onClick={() => {
+                setFilter(tab);
+                setPage(1);
+              }}
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize cursor-pointer ${
                 filter === tab
                   ? "bg-brand text-brand-ink"
@@ -148,7 +166,10 @@ export default function NotificationsPage() {
         <select
           aria-label="Filter by notification type"
           value={codeFilter}
-          onChange={(e) => setCodeFilter(e.target.value)}
+          onChange={(e) => {
+            setCodeFilter(e.target.value);
+            setPage(1);
+          }}
           className="rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs text-ink"
         >
           <option value="">All types</option>
@@ -227,6 +248,17 @@ export default function NotificationsPage() {
           ))}
         </div>
       )}
+
+      <Pagination
+        pagination={pagination}
+        onPageChange={(nextPage) => setPage(nextPage)}
+        onLimitChange={(nextLimit) => {
+          setLimit(nextLimit);
+          setPage(1);
+        }}
+        pageSizeOptions={[10, 20, 50]}
+        itemLabel="notifications"
+      />
     </div>
   );
 }

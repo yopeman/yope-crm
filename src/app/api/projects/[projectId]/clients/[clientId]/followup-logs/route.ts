@@ -4,6 +4,7 @@ import { z } from "zod";
 import { connectDB } from "@/lib/db";
 import { syncClientFromFollowUpLogs } from "@/lib/followup-sync";
 import { requireAuthUser, zodErrorResponse } from "@/lib/http-helpers";
+import { buildPaginationMeta, parsePaginationParams } from "@/lib/pagination";
 import { handleApiError, requireProjectPermission } from "@/lib/permissions";
 import { Client } from "@/models/Client";
 import { FollowUpLog } from "@/models/FollowUpLog";
@@ -18,7 +19,7 @@ const createLogSchema = z.object({
 });
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ projectId: string; clientId: string }> }
 ) {
   try {
@@ -47,13 +48,24 @@ export async function GET(
       return NextResponse.json({ error: "Client not found" }, { status: 404 });
     }
 
+    const { page, limit } = parsePaginationParams(req.nextUrl.searchParams, 10, 100);
+    const totalLogs = await FollowUpLog.countDocuments({
+      project: project._id,
+      client: client._id,
+      deletedAt: null,
+    });
+    const pagination = buildPaginationMeta(totalLogs, page, limit);
+    const skip = (pagination.page - 1) * pagination.limit;
+
     const logs = await FollowUpLog.find({
       project: project._id,
       client: client._id,
       deletedAt: null,
     })
       .populate("loggedBy", "name email")
-      .sort({ logDate: -1, createdAt: -1 });
+      .sort({ logDate: -1, createdAt: -1 })
+      .skip(skip)
+      .limit(pagination.limit);
 
     const stageMap = new Map(project.funnel.map((s) => [s._id.toString(), s]));
     const currentStage = stageMap.get(client.currentStageId.toString());
@@ -79,6 +91,7 @@ export async function GET(
           })),
       },
       permissions,
+      pagination,
       client: {
         id: client._id.toString(),
         name: client.name,

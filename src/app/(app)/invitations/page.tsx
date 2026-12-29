@@ -3,7 +3,9 @@
 import { Check, Copy, Mail, Plus, XCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useState } from "react";
+import { Pagination } from "@/components/Pagination";
 import { PermissionMatrix } from "@/components/PermissionMatrix";
+import type { PaginationMeta } from "@/lib/pagination";
 import type { IProjectPermissions } from "@/lib/types";
 
 interface ProjectOption {
@@ -43,6 +45,11 @@ export default function InvitationsPage() {
   const router = useRouter();
   const [projects, setProjects] = useState<ProjectOption[]>([]);
   const [sent, setSent] = useState<SentInvitation[]>([]);
+  const [sentPage, setSentPage] = useState(1);
+  const [sentLimit, setSentLimit] = useState(10);
+  const [sentPagination, setSentPagination] = useState<PaginationMeta | null>(
+    null
+  );
   const [received, setReceived] = useState<ReceivedInvitation[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -59,13 +66,14 @@ export default function InvitationsPage() {
   const loadAll = async () => {
     setLoading(true);
     const [invRes, projRes] = await Promise.all([
-      fetch("/api/invitations"),
+      fetch(`/api/invitations?page=${sentPage}&limit=${sentLimit}`),
       fetch("/api/projects"),
     ]);
 
     if (invRes.ok) {
       const invData = await invRes.json();
       setSent(invData.sent || []);
+      setSentPagination(invData.sentPagination || null);
       setReceived(invData.received || []);
     }
 
@@ -85,32 +93,34 @@ export default function InvitationsPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([fetch("/api/invitations"), fetch("/api/projects")]).then(
-      async ([invRes, projRes]) => {
-        if (!active) return;
-        if (invRes.ok) {
-          const invData = await invRes.json();
-          setSent(invData.sent || []);
-          setReceived(invData.received || []);
-        }
-        if (projRes.ok) {
-          const projData = await projRes.json();
-          const editable = [
-            ...(projData.ownedProjects || []),
-            ...(projData.invitedProjects || []),
-          ].filter((p: ProjectOption) => p.permissions?.project?.edit);
-          setProjects(editable);
-          if (editable.length > 0) {
-            setSelectedProjectId((prev) => prev || editable[0].id);
-          }
-        }
-        setLoading(false);
+    Promise.all([
+      fetch(`/api/invitations?page=${sentPage}&limit=${sentLimit}`),
+      fetch("/api/projects"),
+    ]).then(async ([invRes, projRes]) => {
+      if (!active) return;
+      if (invRes.ok) {
+        const invData = await invRes.json();
+        setSent(invData.sent || []);
+        setSentPagination(invData.sentPagination || null);
+        setReceived(invData.received || []);
       }
-    );
+      if (projRes.ok) {
+        const projData = await projRes.json();
+        const editable = [
+          ...(projData.ownedProjects || []),
+          ...(projData.invitedProjects || []),
+        ].filter((p: ProjectOption) => p.permissions?.project?.edit);
+        setProjects(editable);
+        if (editable.length > 0) {
+          setSelectedProjectId((prev) => prev || editable[0].id);
+        }
+      }
+      setLoading(false);
+    });
     return () => {
       active = false;
     };
-  }, []);
+  }, [sentPage, sentLimit]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -241,6 +251,17 @@ export default function InvitationsPage() {
             ))}
           </div>
         )}
+
+        <Pagination
+          pagination={sentPagination}
+          onPageChange={(nextPage) => setSentPage(nextPage)}
+          onLimitChange={(nextLimit) => {
+            setSentLimit(nextLimit);
+            setSentPage(1);
+          }}
+          pageSizeOptions={[10, 25, 50]}
+          itemLabel="invitations"
+        />
       </section>
 
       {/* Create invitation */}
@@ -358,7 +379,7 @@ export default function InvitationsPage() {
       {/* Sent invitations */}
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-ink">
-          Sent Invitations ({sent.length})
+          Sent Invitations ({sentPagination?.total ?? sent.length})
         </h2>
         {loading ? (
           <p className="text-sm text-ink-muted">Loading...</p>
@@ -413,6 +434,17 @@ export default function InvitationsPage() {
             ))}
           </div>
         )}
+
+        <Pagination
+          pagination={sentPagination}
+          onPageChange={(nextPage) => setSentPage(nextPage)}
+          onLimitChange={(nextLimit) => {
+            setSentLimit(nextLimit);
+            setSentPage(1);
+          }}
+          pageSizeOptions={[10, 25, 50]}
+          itemLabel="invitations"
+        />
       </section>
     </div>
   );

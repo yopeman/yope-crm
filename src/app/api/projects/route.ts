@@ -7,6 +7,7 @@ import {
 } from "@/lib/client-schema";
 import { connectDB } from "@/lib/db";
 import { requireAuthUser, zodErrorResponse } from "@/lib/http-helpers";
+import { paginateArray } from "@/lib/pagination";
 import {
   getAccessibleProjectsForUser,
   handleApiError,
@@ -56,7 +57,7 @@ const createProjectSchema = z.object({
   funnel: z.array(funnelStageInputSchema).optional(),
 });
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const user = await requireAuthUser();
     await connectDB();
@@ -64,7 +65,35 @@ export async function GET() {
     const { ownedProjects, invitedProjects, membershipByProjectId } =
       await getAccessibleProjectsForUser(user._id.toString());
 
-    const allIds = [...ownedProjects, ...invitedProjects].map((p) => p._id);
+    const sp = req.nextUrl.searchParams;
+    const paginateMode =
+      sp.has("ownedPage") || sp.has("invitedPage") || sp.has("limit");
+    const limitParam = Number(sp.get("limit"));
+    const limit =
+      Number.isFinite(limitParam) && limitParam >= 1
+        ? Math.min(Math.floor(limitParam), 100)
+        : 9;
+    const ownedPageParam = Number(sp.get("ownedPage"));
+    const invitedPageParam = Number(sp.get("invitedPage"));
+    const ownedPage =
+      Number.isFinite(ownedPageParam) && ownedPageParam >= 1
+        ? Math.floor(ownedPageParam)
+        : 1;
+    const invitedPage =
+      Number.isFinite(invitedPageParam) && invitedPageParam >= 1
+        ? Math.floor(invitedPageParam)
+        : 1;
+
+    const ownedSlice = paginateMode
+      ? paginateArray(ownedProjects, ownedPage, limit)
+      : { items: ownedProjects, pagination: null };
+    const invitedSlice = paginateMode
+      ? paginateArray(invitedProjects, invitedPage, limit)
+      : { items: invitedProjects, pagination: null };
+
+    const allIds = [...ownedSlice.items, ...invitedSlice.items].map(
+      (p) => p._id
+    );
     const clientCounts = allIds.length
       ? await Client.aggregate<{ _id: mongoose.Types.ObjectId; count: number }>([
           { $match: { project: { $in: allIds }, deletedAt: null } },
@@ -94,8 +123,10 @@ export async function GET() {
     };
 
     return NextResponse.json({
-      ownedProjects: ownedProjects.map((p) => serialize(p, true)),
-      invitedProjects: invitedProjects.map((p) => serialize(p, false)),
+      ownedProjects: ownedSlice.items.map((p) => serialize(p, true)),
+      invitedProjects: invitedSlice.items.map((p) => serialize(p, false)),
+      ownedPagination: ownedSlice.pagination,
+      invitedPagination: invitedSlice.pagination,
     });
   } catch (err) {
     return handleApiError(err);

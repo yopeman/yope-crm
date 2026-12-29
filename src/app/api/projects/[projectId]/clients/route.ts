@@ -5,6 +5,7 @@ import { validateAndNormalizeClientInfo } from "@/lib/client-schema";
 import { connectDB } from "@/lib/db";
 import { requireAuthUser, zodErrorResponse } from "@/lib/http-helpers";
 import { handleApiError, requireProjectPermission } from "@/lib/permissions";
+import { paginateArray, parsePaginationParams } from "@/lib/pagination";
 import { getDateKeyInTimezone } from "@/lib/reminders";
 import { Client } from "@/models/Client";
 
@@ -48,6 +49,7 @@ export async function GET(
     const includeFinal = url.searchParams.get("includeFinal") === "true";
     const sortBy = url.searchParams.get("sortBy") || "updatedAt"; // name | stageOrder | createdAt | updatedAt
     const sortDir = url.searchParams.get("sortDir") === "asc" ? "asc" : "desc";
+    const { page, limit } = parsePaginationParams(url.searchParams, 15, 100);
 
     const allClients = await Client.find({
       project: project._id,
@@ -132,7 +134,13 @@ export async function GET(
       }
     });
 
-    const serializedClients = filtered.map((c) => {
+    const { items: pagedClients, pagination } = paginateArray(
+      filtered,
+      page,
+      limit
+    );
+
+    const serializedClients = pagedClients.map((c) => {
       const stage = stageMap.get(c.currentStageId.toString());
       return {
         id: c._id.toString(),
@@ -176,6 +184,7 @@ export async function GET(
           })),
       },
       totalCount: allClients.length,
+      pagination,
       clients: serializedClients,
     });
   } catch (err) {

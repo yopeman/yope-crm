@@ -12,7 +12,9 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import React, { useCallback, useEffect, useState } from "react";
 import { ModalDialog } from "@/components/ModalDialog";
+import { Pagination } from "@/components/Pagination";
 import { groupClientFields } from "@/lib/client-field-groups";
+import type { PaginationMeta } from "@/lib/pagination";
 import type {
   IClientFieldGroup,
   IClientFieldSchema,
@@ -65,6 +67,9 @@ export default function ClientFollowUpLogsPage() {
   const [permissions, setPermissions] = useState<IProjectPermissions | null>(null);
   const [client, setClient] = useState<ClientDetail | null>(null);
   const [logs, setLogs] = useState<LogEntry[]>([]);
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
+  const [pagination, setPagination] = useState<PaginationMeta | null>(null);
   const [loading, setLoading] = useState(true);
 
   // Modal state
@@ -84,7 +89,7 @@ export default function ClientFollowUpLogsPage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     const res = await fetch(
-      `/api/projects/${projectId}/clients/${clientId}/followup-logs`
+      `/api/projects/${projectId}/clients/${clientId}/followup-logs?page=${page}&limit=${limit}`
     );
     if (res.ok) {
       const data = await res.json();
@@ -95,13 +100,16 @@ export default function ClientFollowUpLogsPage() {
       setPermissions(data.permissions);
       setClient(data.client);
       setLogs(data.logs || []);
+      setPagination(data.pagination || null);
     }
     setLoading(false);
-  }, [projectId, clientId]);
+  }, [projectId, clientId, page, limit]);
 
   useEffect(() => {
     let active = true;
-    fetch(`/api/projects/${projectId}/clients/${clientId}/followup-logs`)
+    fetch(
+      `/api/projects/${projectId}/clients/${clientId}/followup-logs?page=${page}&limit=${limit}`
+    )
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!active) return;
@@ -113,13 +121,14 @@ export default function ClientFollowUpLogsPage() {
           setPermissions(data.permissions);
           setClient(data.client);
           setLogs(data.logs || []);
+          setPagination(data.pagination || null);
         }
         setLoading(false);
       });
     return () => {
       active = false;
     };
-  }, [projectId, clientId]);
+  }, [projectId, clientId, page, limit]);
 
   const openCreateModal = () => {
     setEditingLog(null);
@@ -316,12 +325,23 @@ export default function ClientFollowUpLogsPage() {
             ))}
           </div>
         )}
+
+        <Pagination
+          pagination={pagination}
+          onPageChange={(nextPage) => setPage(nextPage)}
+          onLimitChange={(nextLimit) => {
+            setLimit(nextLimit);
+            setPage(1);
+          }}
+          pageSizeOptions={[10, 20, 50]}
+          itemLabel="logs"
+        />
       </section>
 
       {/* Follow-up Timeline */}
       <section className="space-y-4">
         <h2 className="text-lg font-semibold text-ink">
-          Follow-up History ({logs.length})
+          Follow-up History ({pagination?.total ?? logs.length})
         </h2>
 
         {logs.length === 0 ? (
@@ -420,6 +440,17 @@ export default function ClientFollowUpLogsPage() {
             ))}
           </div>
         )}
+
+        <Pagination
+          pagination={pagination}
+          onPageChange={(nextPage) => setPage(nextPage)}
+          onLimitChange={(nextLimit) => {
+            setLimit(nextLimit);
+            setPage(1);
+          }}
+          pageSizeOptions={[10, 20, 50]}
+          itemLabel="logs"
+        />
       </section>
 
       {/* Log Modal */}

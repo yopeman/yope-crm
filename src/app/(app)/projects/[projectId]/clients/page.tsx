@@ -11,11 +11,18 @@ import {
   Trash2,
 } from "lucide-react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import React, { useCallback, useEffect, useState } from "react";
+import {
+  useParams,
+  usePathname,
+  useRouter,
+  useSearchParams,
+} from "next/navigation";
+import React, { Suspense, useCallback, useEffect, useState } from "react";
 import { DynamicFieldInput } from "@/components/DynamicFieldInput";
 import { ModalDialog } from "@/components/ModalDialog";
+import { Pagination } from "@/components/Pagination";
 import { groupClientFields } from "@/lib/client-field-groups";
+import type { PaginationMeta } from "@/lib/pagination";
 import type {
   IClientFieldGroup,
   IClientFieldSchema,
@@ -56,21 +63,68 @@ interface ProjectMeta {
   funnel: StageTab[];
 }
 
-export default function ProjectClientsPage() {
+function ProjectClientsContent() {
   const { projectId } = useParams<{ projectId: string }>();
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  const stageId = searchParams.get("tab") ?? searchParams.get("stageId") ?? "";
+  const parsedPage = Number(searchParams.get("page"));
+  const page =
+    Number.isFinite(parsedPage) && parsedPage >= 1
+      ? Math.floor(parsedPage)
+      : 1;
 
   const [project, setProject] = useState<ProjectMeta | null>(null);
   const [clients, setClients] = useState<ClientRow[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [loading, setLoading] = useState(true);
 
-  const [stageId, setStageId] = useState("");
   const [search, setSearch] = useState("");
   const [quickFilter, setQuickFilter] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [sortBy, setSortBy] = useState("updatedAt");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+  const [limit, setLimit] = useState(15);
+  const [pagination, setPagination] = useState<PaginationMeta | null>(null);
+
+  const updateUrlQuery = useCallback(
+    (nextTab: string, nextPage: number, mode: "push" | "replace" = "push") => {
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete("stageId");
+      if (nextTab) {
+        params.set("tab", nextTab);
+      } else {
+        params.delete("tab");
+      }
+      if (nextPage > 1) {
+        params.set("page", String(nextPage));
+      } else {
+        params.delete("page");
+      }
+      const qs = params.toString();
+      const target = qs ? `${pathname}?${qs}` : pathname;
+      if (mode === "replace") {
+        router.replace(target, { scroll: false });
+      } else {
+        router.push(target, { scroll: false });
+      }
+    },
+    [pathname, router, searchParams]
+  );
+
+  const setTabQuery = useCallback(
+    (nextTab: string) => updateUrlQuery(nextTab, 1, "push"),
+    [updateUrlQuery]
+  );
+
+  const setPageQuery = useCallback(
+    (nextPage: number, mode: "push" | "replace" = "push") =>
+      updateUrlQuery(stageId, nextPage, mode),
+    [stageId, updateUrlQuery]
+  );
 
   // Modal state for Create / Edit
   const [modalOpen, setModalOpen] = useState(false);
@@ -95,8 +149,21 @@ export default function ProjectClientsPage() {
     if (dateTo) params.set("dateTo", dateTo);
     params.set("sortBy", sortBy);
     params.set("sortDir", sortDir);
+    params.set("page", String(page));
+    params.set("limit", String(limit));
     return `/api/projects/${projectId}/clients?${params.toString()}`;
-  }, [projectId, stageId, search, quickFilter, dateFrom, dateTo, sortBy, sortDir]);
+  }, [
+    projectId,
+    stageId,
+    search,
+    quickFilter,
+    dateFrom,
+    dateTo,
+    sortBy,
+    sortDir,
+    page,
+    limit,
+  ]);
 
   const fetchClients = useCallback(async () => {
     setLoading(true);
@@ -106,6 +173,7 @@ export default function ProjectClientsPage() {
       setProject(data.project);
       setClients(data.clients || []);
       setTotalCount(data.totalCount || 0);
+      setPagination(data.pagination || null);
     }
     setLoading(false);
   }, [buildClientsUrl]);
@@ -120,6 +188,7 @@ export default function ProjectClientsPage() {
           setProject(data.project);
           setClients(data.clients || []);
           setTotalCount(data.totalCount || 0);
+          setPagination(data.pagination || null);
         }
         setLoading(false);
       });
@@ -287,7 +356,7 @@ export default function ProjectClientsPage() {
             type="button"
             role="tab"
             aria-selected={stageId === ""}
-            onClick={() => setStageId("")}
+            onClick={() => setTabQuery("")}
             className={`relative rounded-lg px-3.5 py-2 text-sm font-medium whitespace-nowrap cursor-pointer ${
               stageId === ""
                 ? "text-brand bg-brand-soft"
@@ -304,7 +373,7 @@ export default function ProjectClientsPage() {
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => setStageId(s.id)}
+                onClick={() => setTabQuery(s.id)}
                 className={`relative inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium whitespace-nowrap cursor-pointer ${
                   active
                     ? "text-brand bg-brand-soft"
@@ -336,7 +405,10 @@ export default function ProjectClientsPage() {
               aria-label="Search clients"
               placeholder="Search client name, next step, or details..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                if (page !== 1) setPageQuery(1, "replace");
+              }}
               className="w-full rounded-lg border border-border bg-canvas py-2 pl-9 pr-3 text-sm text-ink focus:border-brand focus:outline-none"
             />
           </div>
@@ -351,7 +423,10 @@ export default function ProjectClientsPage() {
               <button
                 key={q.value || "all"}
                 type="button"
-                onClick={() => setQuickFilter(q.value)}
+                onClick={() => {
+                  setQuickFilter(q.value);
+                  if (page !== 1) setPageQuery(1, "replace");
+                }}
                 className={`rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer ${
                   quickFilter === q.value
                     ? "bg-brand text-brand-ink"
@@ -371,7 +446,10 @@ export default function ProjectClientsPage() {
               <input
                 type="date"
                 value={dateFrom}
-                onChange={(e) => setDateFrom(e.target.value)}
+                onChange={(e) => {
+                  setDateFrom(e.target.value);
+                  if (page !== 1) setPageQuery(1, "replace");
+                }}
                 className="ml-1 rounded-lg border border-border bg-canvas px-2 py-1 text-ink"
               />
             </label>
@@ -380,7 +458,10 @@ export default function ProjectClientsPage() {
               <input
                 type="date"
                 value={dateTo}
-                onChange={(e) => setDateTo(e.target.value)}
+                onChange={(e) => {
+                  setDateTo(e.target.value);
+                  if (page !== 1) setPageQuery(1, "replace");
+                }}
                 className="ml-1 rounded-lg border border-border bg-canvas px-2 py-1 text-ink"
               />
             </label>
@@ -392,6 +473,7 @@ export default function ProjectClientsPage() {
                   setDateTo("");
                   setQuickFilter("");
                   setSearch("");
+                  if (page !== 1) setPageQuery(1, "replace");
                 }}
                 className="font-medium text-brand hover:underline cursor-pointer"
               >
@@ -407,7 +489,10 @@ export default function ProjectClientsPage() {
             <select
               id="sort-by"
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
+              onChange={(e) => {
+                setSortBy(e.target.value);
+                if (page !== 1) setPageQuery(1, "replace");
+              }}
               className="rounded-lg border border-border bg-canvas px-2.5 py-1 text-ink"
             >
               <option value="updatedAt">Updated at</option>
@@ -418,7 +503,10 @@ export default function ProjectClientsPage() {
             <select
               aria-label="Sort direction"
               value={sortDir}
-              onChange={(e) => setSortDir(e.target.value as "asc" | "desc")}
+              onChange={(e) => {
+                setSortDir(e.target.value as "asc" | "desc");
+                if (page !== 1) setPageQuery(1, "replace");
+              }}
               className="rounded-lg border border-border bg-canvas px-2.5 py-1 text-ink"
             >
               <option value="desc">DESC</option>
@@ -567,6 +655,16 @@ export default function ProjectClientsPage() {
           </table>
         </div>
       )}
+
+      <Pagination
+        pagination={pagination}
+        onPageChange={(nextPage) => setPageQuery(nextPage, "push")}
+        onLimitChange={(nextLimit) => {
+          setLimit(nextLimit);
+          if (page !== 1) setPageQuery(1, "replace");
+        }}
+        itemLabel="clients"
+      />
 
       {/* Create / Edit Client Modal */}
       <ModalDialog
@@ -739,5 +837,13 @@ export default function ProjectClientsPage() {
         </div>
       </ModalDialog>
     </div>
+  );
+}
+
+export default function ProjectClientsPage() {
+  return (
+    <Suspense fallback={<p className="text-sm text-ink-muted">Loading clients...</p>}>
+      <ProjectClientsContent />
+    </Suspense>
   );
 }

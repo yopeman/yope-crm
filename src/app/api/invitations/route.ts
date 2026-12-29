@@ -3,6 +3,7 @@ import { z } from "zod";
 import { generateSecureToken } from "@/lib/auth";
 import { connectDB } from "@/lib/db";
 import { requireAuthUser, zodErrorResponse } from "@/lib/http-helpers";
+import { buildPaginationMeta, parsePaginationParams } from "@/lib/pagination";
 import { handleApiError, requireProjectPermission } from "@/lib/permissions";
 import { createAndDispatchNotification } from "@/lib/telegram";
 import { Invitation } from "@/models/Invitation";
@@ -26,17 +27,27 @@ const createInvitationSchema = z.object({
   }),
 });
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const user = await requireAuthUser();
     await connectDB();
+
+    const { page, limit } = parsePaginationParams(
+      req.nextUrl.searchParams,
+      10,
+      100
+    );
+    const totalSent = await Invitation.countDocuments({ invitedBy: user._id });
+    const sentPagination = buildPaginationMeta(totalSent, page, limit);
+    const skip = (sentPagination.page - 1) * sentPagination.limit;
 
     const [sent, received] = await Promise.all([
       Invitation.find({ invitedBy: user._id })
         .populate("project", "name")
         .populate("acceptedBy", "name email")
         .sort({ createdAt: -1 })
-        .limit(100),
+        .skip(skip)
+        .limit(sentPagination.limit),
       Invitation.find({
         email: user.email.toLowerCase(),
         status: "pending",
@@ -48,6 +59,7 @@ export async function GET() {
     ]);
 
     return NextResponse.json({
+      sentPagination,
       sent: sent.map((inv) => {
         const proj = inv.project as unknown as {
           _id?: { toString(): string };
